@@ -556,3 +556,20 @@ body {
 .theme-pay .m-brand { align-items: center; gap: 8px; }
 .theme-pay .m-brand-ico { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
 .theme-pay .m-brand-name { font-size: 15px; font-weight: 600; color: #111827; }
+
+/* QR fijo: el pagador elige el monto */
+.theme-pay .m-qr-fijo { border-bottom: 0; padding: 4px 16px 0; }
+.theme-pay .m-qr-fijo svg { display: block; margin: 0 auto; width: 240px; height: 240px; }
+.theme-pay .m-amount-edit { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin: 10px auto 4px; font-family: var(--mono); font-weight: 600; color: #111827; cursor: text; }
+.theme-pay .m-amount-edit .sign { font-size: 40px; }
+.theme-pay .m-amount-edit input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 44px; width: 2ch; min-width: 1.4ch; max-width: 9ch; text-align: center; color: inherit; padding: 0; }
+.theme-pay .m-amount-edit input::placeholder { color: #D1D5DB; }
+.theme-pay .m-amount-edit .cur { font-size: 16px; font-weight: 500; color: var(--pay-muted); margin-left: 4px; }
+.theme-pay .m-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.theme-pay .m-chip { min-height: 36px !important; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(58,86,196,.3); background: rgba(58,86,196,.06); color: var(--pay-trust); font-family: var(--mono); font-size: 14px; font-weight: 600; }
+.theme-pay .m-chip.on { background: var(--pay-trust); border-color: var(--pay-trust); color: #fff; }
+.theme-pay .m-hint { margin-top: 10px; font-size: 12px; color: var(--pay-muted); text-align: center; }
+.theme-pay .m-hint.bad { color: #B91C1C; font-weight: 600; }
+.theme-pay .m-label .opt { color: var(--pay-muted); font-weight: 400; font-size: 12px; }
+.theme-pay .m-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+.theme-pay .m-chip { padding: 0 4px; font-size: 13px; }
