@@ -25,7 +25,7 @@
     <!-- Top Header -->
     <header class="sticky top-0 z-20 px-4 py-3 bg-white border-b border-[#E5E7EB] flex items-center justify-between">
       <a href="{% if user.is_authenticated %}{% url 'cuentas:alta_receptor' %}{% else %}{% url 'cuentas:login' %}{% endif %}" class="flex items-center gap-2.5" {% if user.is_authenticated %}aria-label="Mi perfil"{% endif %}>
-        <span class="app-logo w-8 h-8 rounded-xl font-bold text-sm flex items-center justify-center">{{ APP_INITIALS }}</span>
+        <span class="app-logo w-8 h-8 rounded-xl font-bold text-sm flex items-center justify-center">{% include "partials/logo.html" %}</span>
         <div>
           <div class="text-sm font-semibold leading-tight text-[#0F172A]">{{ APP_NAME }}</div>
           <div class="text-xs text-[#64748B] leading-tight">
@@ -75,7 +75,7 @@
   {% endblock shell %}
   {% if user.is_authenticated %}
   <div id="installBanner" class="m-install" hidden>
-    <span class="app-logo m-install-ico">{{ APP_INITIALS }}</span>
+    <span class="app-logo m-install-ico">{% include "partials/logo.html" %}</span>
     <div class="m-install-txt"><b>Instala {{ APP_NAME }}</b><span id="installHint">Ábrela como app, a pantalla completa.</span></div>
     <button type="button" id="installBtn" class="m-install-btn">Instalar</button>
     <button type="button" id="installClose" class="m-install-x" aria-label="Cerrar">×</button>

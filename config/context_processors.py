@@ -6,6 +6,7 @@ def branding(request):
     return {
         "APP_NAME": settings.APP_NAME,
         "APP_INITIALS": settings.APP_INITIALS,
+        "APP_LOGO": getattr(settings, "APP_LOGO", ""),
         "APP_TAGLINE": settings.APP_TAGLINE,
         "APP_SUBTITLE": settings.APP_SUBTITLE,
         "APP_SLUG": settings.APP_SLUG,

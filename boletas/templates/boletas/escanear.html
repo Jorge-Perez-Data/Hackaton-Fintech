@@ -7,7 +7,7 @@
 {% if not lectura %}
 <section class="m-card">
   <div class="m-step"><b>1</b>Sube la boleta</div>
-  <form method="post" enctype="multipart/form-data" class="m-form" style="padding-top:0">
+  <form method="post" enctype="multipart/form-data" class="m-form" style="padding-top:0" id="scanForm">
     {% csrf_token %}
     <input type="hidden" name="action" value="scan" />
     <label class="m-drop" for="boletaFile">
@@ -19,26 +19,20 @@
     </label>
     <button type="submit" id="scanBtn" class="m-cta inline" disabled>Leer boleta</button>
   </form>
-  <form method="post" style="padding:0 16px 16px">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="demo" />
-    <button type="submit" class="m-btn">Probar con una boleta de ejemplo</button>
-  </form>
 </section>
 <p class="m-note">No guardamos la foto: solo los productos y montos que confirmes.</p>
 
 {% else %}
 {{ lectura|json_script:"lectura-data" }}
 {{ contactos_json|json_script:"contactos-data" }}
+{{ yo_nombre|json_script:"yo-nombre" }}
 
 <!-- Paso 2 -->
 <section class="m-card">
   <div class="m-step"><b>2</b>Lo que leímos</div>
   <div class="m-meta">
     <span>{{ lectura.comercio|default:"Comercio sin nombre" }}</span>
-    {% if lectura.fecha_emision %}<span>{{ lectura.fecha_emision }}</span>{% endif %}
-    <span>{{ lectura.modelo }}{% if lectura.latencia_ms %} · {{ lectura.latencia_ms }} ms{% endif %}</span>
-    {% if lectura.suma_cuadrada and not lectura.advertencias %}<span class="ok">✓ Total coincide</span>{% else %}<span class="warn">Revisa antes de cobrar</span>{% endif %}
+    {% if fecha_emision %}<span>{{ fecha_emision }}</span>{% endif %}
   </div>
   {% if lectura.alerta_prompt_injection %}
     <div class="m-alert bad" style="margin:0 14px 12px">La boleta traía texto sospechoso y lo ignoramos. Revisa los montos con calma.</div>
@@ -52,7 +46,6 @@
   <div class="m-table">
     <div class="m-row"><span>Suma de productos</span><span id="sumItems">$0</span></div>
     <div class="m-row"><span>Propina</span><span><input id="propinaInput" type="number" inputmode="numeric" min="0" class="m-inline-num" value="{{ lectura.propina_sugerida_clp }}" aria-label="Propina en pesos"></span></div>
-    <div class="m-row total"><span>Total</span><span id="totalBoleta">$0</span></div>
   </div>
 </section>
 
@@ -67,11 +60,11 @@
     </div>
     <form id="addPersonForm" class="m-search" autocomplete="off">
       <input id="personInput" class="m-input" placeholder="Agregar persona" maxlength="40" enterkeyhint="done" />
-      <button class="m-btn" type="submit" style="padding:0 16px">Agregar</button>
+      <button class="m-btn soft" type="submit" style="padding:0 16px;width:auto">Agregar</button>
     </form>
     <div class="m-actions">
-      <button type="button" class="m-btn" id="allShareBtn">Todos comparten todo</button>
-      <button type="button" class="m-btn" id="clearBtn">Limpiar</button>
+      <button type="button" class="m-btn soft" id="allShareBtn">Todos comparten todo</button>
+      <button type="button" class="m-btn ghost" id="clearBtn">Limpiar</button>
     </div>
   </div>
   <div id="assignList" class="m-list" style="border-top:1px solid var(--line)"></div>
@@ -90,7 +83,6 @@
     </select>
   </div>
   <div id="cards" class="m-pcards"></div>
-  <div id="checkBox" class="m-check"></div>
 </section>
 
 <form method="post" id="emitForm" class="m-card m-form">
@@ -101,6 +93,7 @@
     <label class="m-label" for="asunto">Asunto</label>
     <input id="asunto" name="concepto" class="m-input" maxlength="120" value="Cuenta en {{ lectura.comercio|default:'el local' }}" />
   </div>
+  <div id="checkBox" class="m-check" role="status" aria-live="polite" style="margin:0"></div>
   <button type="submit" id="emitBtn" class="m-cta inline" disabled>Crear cobros</button>
   <p class="m-note">Cada persona recibe su propio link y QR de Payku.</p>
 </form>
@@ -109,11 +102,21 @@
 {% endblock %}
 
 {% block extra_js %}
+{% if not lectura %}
+<script>
+  document.getElementById("scanForm").addEventListener("submit", () => {
+    const b = document.getElementById("scanBtn");
+    b.setAttribute("aria-busy", "true"); b.textContent = "Leyendo boleta…";
+    setTimeout(() => (b.disabled = true), 0);
+  });
+</script>
+{% endif %}
 {% if lectura %}
 <script>
 (function () {
   const lectura = JSON.parse(document.getElementById("lectura-data").textContent);
-  const COLORS = ["#3A56C4", "#D9480F", "#0F7B5F", "#8E44AD", "#C81D77", "#0E6370", "#B7791F", "#475569"];
+  // Tonos de la paleta (violeta azul, rojo violeta, teal y grafito), con texto blanco legible
+  const COLORS = ["#3A56C4", "#C81D77", "#0E6370", "#374151", "#5B72D6", "#A3175F", "#2B7A87", "#6B7280"];
   const fmt = (n) => "$" + Math.round(n).toLocaleString("es-CL");
   const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; return e; };
 
@@ -122,14 +125,19 @@
   lectura.items.forEach((it) => {
     const q = it.cantidad || 1, pu = it.precio_unitario_clp || Math.floor(it.monto_clp / q);
     if (q > 1 && q <= 10 && pu * q === it.monto_clp) {
-      for (let i = 0; i < q; i++) items.push({ descripcion: it.descripcion, cantidad: 1, precio_unitario_clp: pu, monto_clp: pu, de: q });
+      for (let i = 0; i < q; i++) items.push({ descripcion: it.descripcion, cantidad: 1, precio_unitario_clp: pu, monto_clp: pu, de: q, n: i + 1 });
     } else {
       items.push({ descripcion: it.descripcion, cantidad: q, precio_unitario_clp: pu, monto_clp: it.monto_clp });
     }
   });
+  // "Bebida 1 de 2", "Bebida 2 de 2": cada unidad separada se distingue al asignarla
+  const etiqueta = (it) => (it.de ? `${it.descripcion} ${it.n} de ${it.de}` : it.descripcion);
   const contactos = JSON.parse(document.getElementById("contactos-data").textContent);
-  let personas = [];
-  let personaContacto = [];  // id de contacto por persona (o null)
+  // "Yo" = quien pagó la cuenta en el local: su consumo cuenta para el reparto, pero no se le cobra
+  const YO = "yo";
+  const YO_NOMBRE = JSON.parse(document.getElementById("yo-nombre").textContent) || "Yo";
+  let personas = [YO_NOMBRE];
+  let personaContacto = [YO];  // id de contacto por persona, null, o YO
   let asign = items.map(() => new Set());
 
   const repartirIgual = (monto, n) => { const b = Math.floor(monto / n), r = monto - b * n; return Array.from({ length: n }, (_, i) => b + (i < r ? 1 : 0)); };
@@ -151,7 +159,7 @@
       const left = el("div");
       const name = el("input", { class: "m-inline-text", value: it.descripcion, "aria-label": "Producto" });
       name.addEventListener("input", () => { it.descripcion = name.value; renderAssign(); });
-      left.append(name, el("div", { class: "s" }, it.de ? `1 de ${it.de} · ${fmt(it.precio_unitario_clp)} c/u` : (it.cantidad > 1 ? `${it.cantidad} × ${fmt(it.precio_unitario_clp)}` : "")));
+      left.append(name, el("div", { class: "s" }, it.de ? `${it.n} de ${it.de} · ${fmt(it.precio_unitario_clp)} c/u` : (it.cantidad > 1 ? `${it.cantidad} × ${fmt(it.precio_unitario_clp)}` : "")));
       const amt = el("input", { class: "m-inline-num", type: "number", inputmode: "numeric", min: "1", value: it.monto_clp, "aria-label": "Monto" });
       amt.addEventListener("input", () => { it.monto_clp = Math.max(0, parseInt(amt.value || "0", 10)); recalc(); });
       row.append(left, amt);
@@ -163,13 +171,14 @@
     const box = document.getElementById("peopleChips");
     box.replaceChildren();
     personas.forEach((p, i) => {
-      const chip = el("span", { class: "m-person", style: `background:${COLORS[i % COLORS.length]}` }, p);
-      const x = el("button", { type: "button", "aria-label": `Quitar a ${p}` }, "×");
+      const esYo = personaContacto[i] === YO;
+      const chip = el("span", { class: "m-person", style: `background:${COLORS[i % COLORS.length]}` }, esYo ? `${p} (yo)` : p);
+      const x = el("button", { type: "button", "aria-label": esYo ? "Quitarme: no consumí" : `Quitar a ${p}`, title: esYo ? "Quítate si no consumiste" : "" }, "×");
       x.addEventListener("click", () => { personas.splice(i, 1); personaContacto.splice(i, 1); asign = asign.map((s) => new Set([...s].filter((q) => q !== i).map((q) => (q > i ? q - 1 : q)))); renderAll(); });
       chip.append(x);
       box.append(chip);
     });
-    if (!personas.length) box.append(el("span", { class: "m-note" }, "Agrega a las personas de la mesa."));
+    if (personas.length <= (personaContacto.includes(YO) ? 1 : 0)) box.append(el("span", { class: "m-note" }, "Agrega a las personas de la mesa."));
     renderSuggest();
   }
 
@@ -183,10 +192,16 @@
   function renderSuggest() {
     const wrap = document.getElementById("fromContacts"), box = document.getElementById("contactSuggest");
     const libres = contactos.filter((c) => !personaContacto.includes(c.id) && !personas.some((p) => p.toLowerCase() === c.nombre.toLowerCase()));
-    wrap.hidden = !libres.length;
+    const sinYo = !personaContacto.includes(YO);
+    wrap.hidden = !libres.length && !sinYo;
     box.replaceChildren();
+    if (sinYo) {
+      const b = el("button", { type: "button", class: "m-toggle add" }, "+ " + YO_NOMBRE + " (yo)");
+      b.addEventListener("click", () => { if (addPersona(YO_NOMBRE, YO)) { const i = personas.length - 1; personas.unshift(personas.pop()); personaContacto.unshift(personaContacto.pop()); asign = asign.map((st) => new Set([...st].map((q) => q + 1))); renderAll(); } });
+      box.append(b);
+    }
     libres.forEach((c) => {
-      const b = el("button", { type: "button", class: "m-toggle" }, "+ " + c.nombre);
+      const b = el("button", { type: "button", class: "m-toggle add" }, "+ " + c.nombre);
       b.addEventListener("click", () => { if (addPersona(c.nombre, c.id)) renderAll(); });
       box.append(b);
     });
@@ -199,7 +214,7 @@
       const row = el("div", { class: "m-arow" });
       const info = el("div");
       const n = asign[i].size;
-      info.append(el("div", { class: "t" }, it.descripcion), el("div", { class: "s" }, fmt(it.monto_clp) + (n > 1 ? ` · ${fmt(it.monto_clp / n)} c/u` : "")));
+      info.append(el("div", { class: "t" }, etiqueta(it)), el("div", { class: "s" }, fmt(it.monto_clp) + (n > 1 ? ` · ${fmt(it.monto_clp / n)} c/u` : "")));
       const pills = el("div", { class: "m-pills" });
       personas.forEach((p, q) => {
         const on = asign[i].has(q);
@@ -218,14 +233,13 @@
     let propina = Math.max(0, parseInt(document.getElementById("propinaInput").value || "0", 10));
     if (modo === "ninguna") propina = 0;
     document.getElementById("sumItems").textContent = fmt(suma);
-    document.getElementById("totalBoleta").textContent = fmt(suma + propina);
 
     const filas = personas.map((p) => ({ nombre: p, consumo: 0, propina: 0, det: [] }));
     const sinAsignar = [];
     items.forEach((it, i) => {
       const qs = [...asign[i]].sort((a, b) => a - b);
-      if (!qs.length) { sinAsignar.push(it.descripcion); return; }
-      repartirIgual(it.monto_clp, qs.length).forEach((m, k) => { filas[qs[k]].consumo += m; filas[qs[k]].det.push(it.descripcion + (qs.length > 1 ? ` (1/${qs.length})` : "")); });
+      if (!qs.length) { sinAsignar.push(etiqueta(it)); return; }
+      repartirIgual(it.monto_clp, qs.length).forEach((m, k) => { filas[qs[k]].consumo += m; filas[qs[k]].det.push(etiqueta(it) + (qs.length > 1 ? ` (1/${qs.length})` : "")); });
     });
     if (propina && filas.length) {
       const ps = modo === "igual" ? repartirIgual(propina, filas.length) : repartirProp(propina, filas.map((f) => f.consumo));
@@ -234,30 +248,37 @@
 
     const cards = document.getElementById("cards");
     cards.replaceChildren();
+    const yoIdx = personaContacto.indexOf(YO);
     filas.forEach((f, i) => {
-      const c = el("div", { class: "m-pcard", style: `border-top-color:${COLORS[i % COLORS.length]}` });
-      c.append(el("div", { class: "n" }, f.nombre), el("div", { class: "a" }, fmt(f.consumo + f.propina)),
+      const esYo = i === yoIdx;
+      const c = el("div", { class: "m-pcard" + (esYo ? " yo" : ""), style: `border-top-color:${COLORS[i % COLORS.length]}` });
+      c.append(el("div", { class: "n" }, esYo ? `${f.nombre} (yo) · ya pagaste` : f.nombre), el("div", { class: "a" }, fmt(f.consumo + f.propina)),
         el("div", { class: "s" }, `Consumo ${fmt(f.consumo)}` + (propina ? ` · propina ${fmt(f.propina)}` : "")),
-        el("div", { class: "d" }, f.det.join(", ") || "Sin productos"));
+        el("div", { class: "d" }, esYo ? "No se te cobra: es tu parte de la cuenta." : (f.det.join(", ") || "Sin productos")));
       cards.append(c);
     });
 
     const totalPartes = filas.reduce((a, f) => a + f.consumo + f.propina, 0);
+    const cobrar = filas.filter((_, i) => i !== yoIdx);
+    const totalCobro = cobrar.reduce((a, f) => a + f.consumo + f.propina, 0);
     const box = document.getElementById("checkBox");
     const vacios = filas.filter((f) => f.consumo + f.propina < 1).map((f) => f.nombre);
     let ok = false;
-    if (!personas.length) { box.className = "m-check warn"; box.textContent = "Agrega al menos una persona."; }
-    else if (sinAsignar.length) { box.className = "m-check warn"; box.textContent = `Falta asignar: ${sinAsignar.join(", ")}`; }
+    if (!cobrar.length) { box.className = "m-check warn"; box.textContent = "Agrega al menos a una persona a quien cobrarle."; }
+    else if (sinAsignar.length) {
+      box.className = "m-check warn";
+      box.replaceChildren(el("span", {}, `Falta decir quién consumió ${sinAsignar.length === 1 ? "1 producto" : sinAsignar.length + " productos"}`), el("span", { class: "faltan" }, sinAsignar.join(", ")));
+    }
     else if (vacios.length) { box.className = "m-check warn"; box.textContent = `${vacios.join(", ")} no tiene nada que pagar.`; }
     else if (totalPartes !== suma + propina) { box.className = "m-check warn"; box.textContent = "La suma no cuadra. Revisa los montos."; }
-    else { ok = true; box.className = "m-check ok"; box.textContent = `✓ Suma de las partes ${fmt(totalPartes)} · Total de la boleta ${fmt(suma + propina)}`; }
+    else { ok = true; box.className = "m-check ok"; box.textContent = `✓ Todo asignado · cuadra con la boleta (${fmt(suma + propina)})` + (yoIdx >= 0 ? ` · a cobrar ${fmt(totalCobro)}` : ""); }
 
     const btn = document.getElementById("emitBtn");
     btn.disabled = !ok;
-    btn.textContent = ok ? `Crear ${filas.length} cobro${filas.length > 1 ? "s" : ""} · ${fmt(totalPartes)}` : "Crear cobros";
+    btn.textContent = ok ? `Crear ${cobrar.length} cobro${cobrar.length > 1 ? "s" : ""} · ${fmt(totalCobro)}` : "Crear cobros";
     document.getElementById("payloadInput").value = JSON.stringify({
-      items: items.map(({ descripcion, cantidad, precio_unitario_clp, monto_clp }) => ({ descripcion, cantidad, precio_unitario_clp, monto_clp })),
-      personas, contacto_ids: personaContacto, asignaciones: asign.map((s) => [...s]), propina_clp: propina, propina_modo: modo,
+      items: items.map((it) => ({ descripcion: etiqueta(it), cantidad: it.cantidad, precio_unitario_clp: it.precio_unitario_clp, monto_clp: it.monto_clp })),
+      personas, contacto_ids: personaContacto.map((c) => (c === YO ? null : c)), yo_index: yoIdx >= 0 ? yoIdx : null, asignaciones: asign.map((s) => [...s]), propina_clp: propina, propina_modo: modo,
     });
   }
 

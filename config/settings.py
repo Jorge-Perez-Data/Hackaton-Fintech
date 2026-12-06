@@ -12,6 +12,7 @@ from config.branding import (  # noqa: E402
     APP_CODE_PREFIX,
     APP_DOMAIN,
     APP_INITIALS,
+    APP_LOGO,
     APP_NAME,
     APP_SLUG,
     APP_SUBTITLE,

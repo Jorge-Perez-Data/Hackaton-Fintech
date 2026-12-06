@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load clp %}
-{% block title %}QR {{ cobro.codigo }} — {{ APP_NAME }}{% endblock %}
+{% block title %}{{ cobro.concepto }} — {{ APP_NAME }}{% endblock %}
 {% block content %}
 <section class="m-card">
   <div class="m-qr qr-frame">{{ qr_svg|safe }}</div>
@@ -11,7 +11,6 @@
   </div>
   <div class="m-table">
     <div class="m-row"><span>Vence en</span><span id="countdownClock">--:--</span></div>
-    <div class="m-row"><span>Código</span><span>{{ cobro.codigo }}</span></div>
     <div class="m-row total"><span>Avance</span><span id="liveSummary">{{ cobro.monto_pagado_clp|clp }} / {{ cobro.monto_total_clp|clp }}</span></div>
   </div>
 </section>
