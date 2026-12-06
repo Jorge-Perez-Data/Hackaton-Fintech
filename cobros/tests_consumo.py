@@ -2,7 +2,7 @@ import json
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 from cobros.consumo import RepartoError, calcular_reparto, crear_cobro_por_consumo
 from cobros.models import AsignacionItem, Boleta, Parte, Receptor
@@ -92,3 +92,44 @@ class FlujoConsumoTests(TestCase):
         r = Client().get(f"/p/{sol.token_publico}/?parte={benja.id}")
         self.assertContains(r, "¿Quién eres?")
         self.assertContains(r, f'value="{benja.id}" data-monto="{benja.monto_clp}" checked')
+
+
+class YoEnLaBoletaTests(TestCase):
+    """El receptor ("Yo") pagó la cuenta en el local: su consumo cuenta, pero no se le cobra."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        self.receptor = Receptor.objects.create(user=User.objects.create_user(username="yo@demo.cl", password="x"),
+                                                alias="yo", limite_monto_clp=1_000_000)
+
+    @override_settings(SUPABASE_SYNC_ENABLED=False)
+    def test_yo_no_tiene_parte_y_el_cobro_es_por_lo_de_los_demas(self):
+        items = [{"descripcion": "Lomo", "cantidad": 1, "monto_clp": 10000},
+                 {"descripcion": "Papas", "cantidad": 1, "monto_clp": 6000}]
+        sol = crear_cobro_por_consumo(
+            receptor=self.receptor, concepto="Cena", items_raw=items, personas=["Yo", "Ana", "Beto"],
+            asignaciones=[[0], [0, 1, 2]], propina_clp=1600, propina_modo="igual", yo_index=0,
+        )
+        partes = {p.pagador_alias: p.monto_clp for p in sol.partes.all()}
+        # Papas $6.000 / 3 = $2.000 c/u; propina $1.600 / 3 = $534, $533, $533 (el peso que sobra va al primero: Yo)
+        self.assertEqual(partes, {"Ana": 2533, "Beto": 2533})
+        self.assertEqual(sol.monto_total_clp, 5066)
+        self.assertEqual(sum(partes.values()), sol.monto_total_clp)
+        yo = sol.boleta.extraccion_json["yo"]
+        self.assertEqual((yo["consumo_clp"], yo["propina_clp"], yo["total_clp"]), (12000, 534, 12534))
+        self.assertEqual(yo["total_clp"] + sol.monto_total_clp, 16000 + 1600)
+        self.assertEqual(sol.boleta.suma_items_clp, 16000)
+
+    @override_settings(SUPABASE_SYNC_ENABLED=False)
+    def test_solo_yo_no_crea_cobro(self):
+        with self.assertRaisesMessage(RepartoError, "a quien cobrarle"):
+            crear_cobro_por_consumo(receptor=self.receptor, concepto="x",
+                                    items_raw=[{"descripcion": "Café", "monto_clp": 2000}], personas=["Yo"],
+                                    asignaciones=[[0]], propina_clp=0, propina_modo="ninguna", yo_index=0)
+
+    @override_settings(SUPABASE_SYNC_ENABLED=False)
+    def test_yo_index_fuera_de_rango(self):
+        with self.assertRaises(RepartoError):
+            crear_cobro_por_consumo(receptor=self.receptor, concepto="x",
+                                    items_raw=[{"descripcion": "Café", "monto_clp": 2000}], personas=["Ana"],
+                                    asignaciones=[[0]], propina_clp=0, propina_modo="ninguna", yo_index=5)

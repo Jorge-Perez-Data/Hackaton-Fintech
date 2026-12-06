@@ -1,4 +1,5 @@
 import json
+import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,6 +11,12 @@ from cobros.views import _get_receptor
 
 SESSION_KEY = "boleta_lectura"
 MAX_FOTO_BYTES = 8 * 1024 * 1024
+
+
+def _fecha_cl(valor) -> str:
+    """'2026-12-06' → '06-12-2026'. Si no viene en ISO, se muestra tal cual."""
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", str(valor or ""))
+    return f"{m[3]}-{m[2]}-{m[1]}" if m else str(valor or "")
 
 
 @login_required
@@ -50,6 +57,7 @@ def escanear_boleta_view(request):
                     propina_clp=int(data.get("propina_clp") or 0),
                     propina_modo=str(data.get("propina_modo") or "ninguna"),
                     contacto_ids=data.get("contacto_ids") or [],
+                    yo_index=data.get("yo_index"),
                     lectura=lectura,
                 )
                 request.session.pop(SESSION_KEY, None)
@@ -63,6 +71,8 @@ def escanear_boleta_view(request):
         {
             "receptor": receptor,
             "lectura": lectura,
+            "fecha_emision": _fecha_cl((lectura or {}).get("fecha_emision")),
+            "yo_nombre": (request.user.first_name or "").strip().split(" ")[0] or receptor.alias or "Yo",
             "contactos_json": [{"id": c.id, "nombre": c.nombre} for c in receptor.contactos.all()] if lectura else [],
             "active_tab": "boletas",
         },

@@ -9,10 +9,24 @@
   </div>
   <div class="m-table">
     <div class="m-row"><span>Tope por cobro</span><span>{{ receptor.limite_monto_clp|clp }}</span></div>
-    <div class="m-row"><span>QR fijo</span><span>/u/{{ receptor.alias }}/</span></div>
+    <div class="m-row"><span>QR fijo</span><span><button type="button" class="m-btn m-btn-sm" id="verQrBtn">Ver mi QR</button></span></div>
     {% if receptor.numero_cuenta %}<div class="m-row"><span>Cuenta</span><span>{{ receptor.banco }} ****{{ receptor.numero_cuenta|slice:"-4:" }}</span></div>{% endif %}
   </div>
 </section>
+
+<dialog id="qrDialog" class="m-dialog" aria-labelledby="qrTitle">
+  <div class="m-dialog-body">
+    <div class="m-label-sm" id="qrTitle">Tu QR fijo</div>
+    <div class="m-alias" style="margin:4px 0 10px">@{{ receptor.alias }}</div>
+    <div class="m-qr">{{ qr_fijo_svg|safe }}</div>
+    <p class="m-note" style="padding:10px 0 0">Imprímelo o muéstralo: quien lo escanee te paga el monto que tú le digas.</p>
+    <div class="m-actions" style="padding:12px 0 0">
+      <button type="button" class="m-btn primary" id="copyQrBtn">Copiar link</button>
+      <a class="m-btn" href="{{ qr_fijo_url }}" target="_blank" rel="noopener">Abrir</a>
+    </div>
+    <button type="button" class="m-btn link" style="width:100%;margin-top:6px" id="cerrarQrBtn">Cerrar</button>
+  </div>
+</dialog>
 
 {% if VAPID_PUBLIC_KEY %}
 <section class="m-card m-remind" id="pushCard">
@@ -66,6 +80,19 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+  (function () {
+    const d = document.getElementById("qrDialog");
+    document.getElementById("verQrBtn").onclick = () => d.showModal();
+    document.getElementById("cerrarQrBtn").onclick = () => d.close();
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    const copy = document.getElementById("copyQrBtn"), url = "{{ qr_fijo_url|escapejs }}";
+    copy.onclick = async () => {
+      if (navigator.share) { try { await navigator.share({ title: "Págame con {{ APP_NAME|escapejs }}", url }); return; } catch (_) {} }
+      try { await navigator.clipboard.writeText(url); copy.textContent = "¡Copiado!"; setTimeout(() => (copy.textContent = "Copiar link"), 1500); } catch (_) {}
+    };
+  })();
+</script>
 {% if VAPID_PUBLIC_KEY %}
 <script>
   (function () {
