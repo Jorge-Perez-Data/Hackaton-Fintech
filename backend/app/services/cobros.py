@@ -125,8 +125,15 @@ def create_solicitud(db: Session, receptor: Usuario, payload: CobroCreate) -> So
 
     propina = round(subtotal * 0.10) if payload.incluir_propina_10 else 0
     total = subtotal + propina
-    if total > settings.max_single_charge_clp:
-        raise HTTPException(status_code=422, detail=f"El monto excede el tope máximo de {settings.max_single_charge_clp} CLP.")
+    max_allowed = min(settings.max_single_charge_clp, receptor.limite_monto_clp)
+    if total > max_allowed:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Bloqueado por límite antifraude: el monto ${total:,} supera el tope actual de tu cuenta "
+                f"(${max_allowed:,} CLP)."
+            ).replace(",", "."),
+        )
 
     code = _gen_code()
     token = sign_public_token(code)

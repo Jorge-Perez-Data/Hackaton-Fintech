@@ -99,31 +99,45 @@ def home_view(request: HttpRequest) -> HttpResponse:
 
 @_require_auth
 def create_charge_view(request: HttpRequest) -> HttpResponse:
+    chat_proposal = None
     if request.method == "POST":
-        modo = request.POST.get("modo", "single")
-        concepto = request.POST.get("concepto", "").strip()
-        categoria = request.POST.get("categoria", "general").strip()
-        monto = int(request.POST.get("monto_total_clp") or 0)
-        cantidad = int(request.POST.get("cantidad_pagadores") or 1)
-        minutos = int(request.POST.get("minutos_vencimiento") or 30)
-        try:
-            cobro = _client(request).create_cobro(
-                {
-                    "modo": modo,
-                    "concepto": concepto,
-                    "categoria": categoria,
-                    "monto_total_clp": monto,
-                    "cantidad_pagadores": cantidad if modo == "equal" else 1,
-                    "minutos_vencimiento": max(5, minutos),
-                }
-            )
-            return redirect("charge_detail", solicitud_id=cobro["id"])
-        except (FastAPIClientError, ValueError) as exc:
-            messages.error(request, str(exc))
+        action = request.POST.get("action", "create")
+        if action == "interpret":
+            mensaje = request.POST.get("mensaje_chat", "").strip()
+            try:
+                chat_proposal = _client(request).interpret_chat_charge(mensaje)
+            except FastAPIClientError as exc:
+                messages.error(request, str(exc))
+        else:
+            modo = request.POST.get("modo", "single")
+            concepto = request.POST.get("concepto", "").strip()
+            categoria = request.POST.get("categoria", "general").strip()
+            monto = int(request.POST.get("monto_total_clp") or 0)
+            cantidad = int(request.POST.get("cantidad_pagadores") or 1)
+            minutos = int(request.POST.get("minutos_vencimiento") or 30)
+            try:
+                cobro = _client(request).create_cobro(
+                    {
+                        "modo": modo,
+                        "concepto": concepto,
+                        "categoria": categoria,
+                        "monto_total_clp": monto,
+                        "cantidad_pagadores": cantidad if modo == "equal" else 1,
+                        "minutos_vencimiento": max(5, minutos),
+                    }
+                )
+                return redirect("charge_detail", solicitud_id=cobro["id"])
+            except (FastAPIClientError, ValueError) as exc:
+                messages.error(request, str(exc))
     return render(
         request,
         "web/create_charge.html",
-        {"user": request.session.get("user"), "active_tab": "create", "route_label": "/cobros/nuevo"},
+        {
+            "user": request.session.get("user"),
+            "chat_proposal": chat_proposal,
+            "active_tab": "create",
+            "route_label": "/cobros/nuevo",
+        },
     )
 
 
@@ -308,19 +322,22 @@ def insights_view(request: HttpRequest) -> HttpResponse:
     client = _client(request)
     try:
         bi = client.get_bi_resumen()
+        reporte = client.get_reporte_ingresos()
         clientes = client.get_bi_clientes()
         cobros = client.list_cobros()
     except FastAPIClientError as exc:
         if exc.status_code == 401:
             return redirect("logout")
         messages.error(request, str(exc))
-        bi, clientes, cobros = {"total_cobrado_clp": 0, "total_pendiente_clp": 0, "cantidad_pagos": 0, "ticket_promedio_clp": 0, "ventas_por_hora": [], "top_conceptos": []}, [], []
+        bi = {"total_cobrado_clp": 0, "total_pendiente_clp": 0, "cantidad_pagos": 0, "ticket_promedio_clp": 0, "ventas_por_hora": [], "top_conceptos": []}
+        reporte, clientes, cobros = None, [], []
     return render(
         request,
         "web/insights.html",
         {
             "user": request.session.get("user"),
             "bi": bi,
+            "reporte": reporte,
             "clientes": clientes,
             "cobros": cobros,
             "active_tab": "insights",

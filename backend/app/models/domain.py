@@ -25,6 +25,7 @@ class Usuario(Base):
     payku_maclient_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     payku_marketplace_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
     estado_verificacion: Mapped[str] = mapped_column(String(32), default="pendiente", nullable=False)
+    limite_monto_clp: Mapped[int] = mapped_column(BigInteger, default=150_000, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     solicitudes: Mapped[list["SolicitudCobro"]] = relationship(back_populates="receptor")

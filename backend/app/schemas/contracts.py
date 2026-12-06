@@ -31,6 +31,7 @@ class UserOut(BaseModel):
     alias: str
     auth_provider: str
     estado_verificacion: str
+    limite_monto_clp: int = 150_000
     payku_mode: str = "standard"
 
 
@@ -130,12 +131,40 @@ class PublicPagarResponse(BaseModel):
 
 # --- Payku Webhook ---
 class PaykuWebhookPayload(BaseModel):
+    """Acepta tanto el formato estándar urlnotify como el callback configurable de Payku."""
+
     transaction_id: str | None = None
+    id_transaction: str | None = None
     payment_key: str | None = None
     transaction_key: str | None = None
     verification_key: str | None = None
-    order: str
+    order: str | None = None
+    ordencompra: str | None = None
     status: str
+
+    @property
+    def resolved_order(self) -> str:
+        return (self.order or self.ordencompra or "").strip()
+
+    @property
+    def resolved_tx_id(self) -> str | None:
+        return self.transaction_id or self.id_transaction
+
+
+class ChatInterpretRequest(BaseModel):
+    mensaje: str = Field(min_length=3, max_length=500)
+
+
+class ReporteIngresosResponse(BaseModel):
+    titular: str
+    rut: str | None
+    periodo: str
+    cantidad_cobros_verificados: int
+    total_bruto_clp: int
+    comision_plataforma_pct: float
+    comision_estimada_clp: int
+    total_neto_vendedor_clp: int
+    nota_privacidad: str
 
 
 # --- Receipt Vision AI ---

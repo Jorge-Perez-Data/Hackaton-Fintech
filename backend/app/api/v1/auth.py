@@ -36,6 +36,7 @@ def to_user_out(user: Usuario) -> UserOut:
         alias=user.alias,
         auth_provider=user.auth_provider,
         estado_verificacion=user.estado_verificacion,
+        limite_monto_clp=user.limite_monto_clp,
         payku_mode=mode,
     )
 
@@ -85,6 +86,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> AuthRes
         password_hash=hash_password(payload.password),
         auth_provider="local",
         estado_verificacion="verificado" if rut_norm else "pendiente",
+        limite_monto_clp=2_000_000 if rut_norm else 150_000,
     )
     db.add(user)
     db.commit()

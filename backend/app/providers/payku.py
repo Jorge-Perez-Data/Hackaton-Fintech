@@ -214,6 +214,56 @@ class PaykuAdapter(PaymentProvider):
             raise PaymentProviderError(data.get("message") or "Reembolso rechazado por Payku.")
         return sanitize_provider_payload(data)
 
+    async def registrar_vendedor_marketplace(
+        self,
+        *,
+        nombre: str,
+        email: str,
+        telefono: str,
+        rut: str,
+        platform_percentage: int = 1,
+    ) -> dict:
+        """
+        Flujo Marketplace de Payku (sección 6.5): POST /api/maclient + POST /api/maaffiliation.
+        Usar solo tras confirmar con mentores que Marketplace está habilitado en sandbox.
+        """
+        if self.is_simulator:
+            return {
+                "maclient_id": f"sim_mc_{uuid.uuid4().hex[:8]}",
+                "marketplace_token": f"sim_aff_{uuid.uuid4().hex[:10]}",
+                "platform_percentage": platform_percentage,
+                "seller_percentage": 100 - platform_percentage,
+                "simulator": True,
+            }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r1 = await client.post(
+                f"{self.settings.payku_base_url.rstrip('/')}/maclient",
+                json={"name": nombre, "email": email, "phone": telefono, "rut": rut},
+                headers=self._headers(),
+            )
+            if r1.status_code >= 400 or str(r1.json().get("status", "")).lower() == "failed":
+                raise PaymentProviderError(f"Error registrando maclient en Payku: {r1.text[:200]}")
+            maclient_id = str(r1.json().get("id") or "")
+
+            r2 = await client.post(
+                f"{self.settings.payku_base_url.rstrip('/')}/maaffiliation",
+                json={
+                    "percentage": platform_percentage,
+                    "affiliation": [{"client": maclient_id, "percentage": 100 - platform_percentage}],
+                },
+                headers=self._headers(),
+            )
+            if r2.status_code >= 400 or str(r2.json().get("status", "")).lower() == "failed":
+                raise PaymentProviderError(f"Error creando maaffiliation en Payku: {r2.text[:200]}")
+            aff_data = r2.json()
+            return {
+                "maclient_id": maclient_id,
+                "marketplace_token": str(aff_data.get("token") or aff_data.get("id") or ""),
+                "platform_percentage": platform_percentage,
+                "seller_percentage": 100 - platform_percentage,
+                "simulator": False,
+            }
+
     @staticmethod
     def simulator_set_status(tx_id: str, status: str, payment_method: str = "Visa 4051 (Sandbox)") -> dict | None:
         if tx_id not in _SIMULATOR_TXS:

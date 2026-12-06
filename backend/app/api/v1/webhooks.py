@@ -23,18 +23,20 @@ async def payku_webhook(
     Receptor idempotente de urlnotify de Payku.
     Regla obligatoria: nunca confía solo en el payload; re-consulta GET /api/transaction/{id}.
     """
-    parte = db.execute(select(Parte).where(Parte.provider_order == payload.order)).scalar_one_or_none()
-    if not parte and payload.transaction_id:
-        parte = db.execute(select(Parte).where(Parte.provider_tx_id == payload.transaction_id)).scalar_one_or_none()
+    order_ref = payload.resolved_order
+    tx_ref = payload.resolved_tx_id
+    parte = db.execute(select(Parte).where(Parte.provider_order == order_ref)).scalar_one_or_none() if order_ref else None
+    if not parte and tx_ref:
+        parte = db.execute(select(Parte).where(Parte.provider_tx_id == tx_ref)).scalar_one_or_none()
     if not parte:
         # Responder 200 controlado para evitar tormentas de reintentos por órdenes desconocidas
         return {"received": True, "matched": False}
 
-    if payload.transaction_id and not parte.provider_tx_id:
-        parte.provider_tx_id = payload.transaction_id
+    if tx_ref and not parte.provider_tx_id:
+        parte.provider_tx_id = tx_ref
         db.commit()
 
-    event_key = f"payku:{payload.order}:{payload.transaction_id or 'na'}:{payload.status.lower()}"
+    event_key = f"payku:{order_ref or 'na'}:{tx_ref or 'na'}:{payload.status.lower()}"
     try:
         updated = await verify_and_apply_parte_status(
             db,

@@ -21,6 +21,7 @@ def seed_demo_data(db: Session) -> Usuario:
         password_hash=hash_password("altiro2026"),
         auth_provider="local",
         estado_verificacion="verificado",
+        limite_monto_clp=2_000_000,
     )
     db.add(camila)
     db.flush()

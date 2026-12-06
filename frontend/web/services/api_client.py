@@ -117,6 +117,20 @@ class FastAPIClient:
             )
         return self._handle(r)
 
+    def interpret_chat_charge(self, mensaje: str) -> dict:
+        with httpx.Client(timeout=15.0) as client:
+            r = client.post(
+                f"{self.base_url}/api/v1/agente/interpretar",
+                json={"mensaje": mensaje},
+                headers=self._headers(),
+            )
+        return self._handle(r)
+
+    def get_reporte_ingresos(self) -> dict:
+        with httpx.Client(timeout=15.0) as client:
+            r = client.get(f"{self.base_url}/api/v1/bi/reporte-ingresos", headers=self._headers())
+        return self._handle(r)
+
     def get_bi_resumen(self) -> dict:
         with httpx.Client(timeout=15.0) as client:
             r = client.get(f"{self.base_url}/api/v1/bi/resumen", headers=self._headers())
