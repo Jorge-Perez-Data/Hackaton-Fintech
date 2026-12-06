@@ -10,6 +10,11 @@ urlpatterns = [
     path("registro/", views.registro_view, name="registro"),
     path("receptor/", views.alta_receptor_view, name="alta_receptor"),
     path("pin/", views.crear_pin_view, name="crear_pin"),
+    path("huella/opciones/", views.huella_opciones_view, name="huella_opciones"),
+    path("huella/entrar/", views.huella_entrar_view, name="huella_entrar"),
+    path("huella/registro/opciones/", views.huella_registro_opciones_view, name="huella_registro_opciones"),
+    path("huella/registro/", views.huella_registro_view, name="huella_registro"),
+    path("huella/<int:pk>/borrar/", views.huella_borrar_view, name="huella_borrar"),
     # Recuperar contraseña (flujo estándar de Django: enlace de un solo uso, vence en PASSWORD_RESET_TIMEOUT)
     path("clave/olvide/", auth_views.PasswordResetView.as_view(
         template_name="cuentas/clave_olvide.html",

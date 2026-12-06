@@ -8,6 +8,15 @@
   <p>Cobra y paga desde tu celular, sin dictar datos bancarios.</p>
 </div>
 
+<div class="m-card m-huella-login" id="huellaBox" hidden>
+  <button type="button" class="m-cta inline m-huella-btn" id="huellaBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 11a5 5 0 0 1 10 0c0 3-.5 5.5-1.5 8"/><path d="M12 11c0 3.5-.6 6.5-2 9"/><path d="M4.5 15c.3-1.3.5-2.6.5-4a7 7 0 0 1 12.6-4.2"/><path d="M19.7 9.5c.2.5.3 1 .3 1.5 0 1.6-.1 3.1-.4 4.5"/></svg>
+    Entrar con huella o Face ID
+  </button>
+  <p class="m-huella-err" id="huellaErr" role="alert" hidden></p>
+  <div class="m-huella-o"><span>o entra con tu PIN</span></div>
+</div>
+
 <form method="post" class="m-card m-form">
   {% csrf_token %}
   <div>
@@ -34,6 +43,21 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/huella.js' %}"></script>
+<script>
+  (async function () {
+    const box = document.getElementById("huellaBox"), btn = document.getElementById("huellaBtn"), err = document.getElementById("huellaErr");
+    if (!Huella.activada() || !(await Huella.disponible())) return;  // solo en equipos donde la persona la activó
+    box.hidden = false;
+    const next = new URLSearchParams(location.search).get("next") || "";
+    btn.onclick = async () => {
+      btn.disabled = true; err.hidden = true;
+      try { const r = await Huella.entrar(next); location.href = r.next || "/cobros/"; }
+      catch (e) { err.textContent = Huella.mensaje(e); err.hidden = false; if (!Huella.activada()) box.hidden = true; }
+      finally { btn.disabled = false; }
+    };
+  })();
+</script>
 <script>
   (function () {
     // Solo números hasta que alguien elija entrar con su contraseña antigua (cuentas creadas antes del PIN)

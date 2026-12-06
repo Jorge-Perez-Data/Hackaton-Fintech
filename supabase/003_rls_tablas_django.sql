@@ -6,7 +6,7 @@ declare t text;
 begin
   for t in
     select tablename from pg_tables
-    where schemaname = 'public' and (tablename like 'auth\_%' or tablename like 'django\_%' or tablename like 'cobros\_%')
+    where schemaname = 'public' and (tablename like 'auth\_%' or tablename like 'django\_%' or tablename like 'cobros\_%' or tablename like 'cuentas\_%')
   loop
     execute format('alter table public.%I enable row level security', t);
   end loop;
