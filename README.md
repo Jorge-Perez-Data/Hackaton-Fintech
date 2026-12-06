@@ -17,13 +17,14 @@ altiro-payku/
 └── CLAUDE.md      # Reglas para Claude Code
 ```
 
-### Reparto de carpetas por rol
-| Rol | Dueño de | Qué construye sobre esta base |
+### Reparto de carpetas por rol (cero colisiones en Git)
+| Rol | Dueño exclusivo de | Qué construye sobre esta base |
 | :--- | :--- | :--- |
-| **A — Backend & Payku** | `backend/app/providers/`, `backend/app/api/v1/`, `backend/app/services/`, `backend/app/models/` | Probar `PAYKU_PUBLIC_TOKEN` real en `des.payku.cl`, confirmar Marketplace (`maclient`/`maaffiliation`) y webhooks HTTPS. |
-| **B — IA Boletas & MCP** | `backend/app/ai/`, `mcp_server/` | Conectar Claude/Gemini Visión real en `receipt_parser.py` y afinar tools en `mcp_server/server.py`. |
-| **C — Frontend (Django PWA)** | `frontend/` | Pulir pantallas móviles, cámara de boletas, QR/NFC, experiencia de Login y vistas HTMX sobre `api_client.py`. |
-| **D — Pitch & QA** | `docs/` | Probar flujo completo en Android + iPhone, video de respaldo y pitch de 3–5 min. |
+| **Backend & Payku** | `backend/app/providers/`, `backend/app/models/`, `backend/app/services/`, `backend/app/api/v1/{auth,cobros,publico,webhooks,bi}.py` | Probar `PAYKU_PUBLIC_TOKEN` real en `des.payku.cl`, confirmar Marketplace (`maclient`/`maaffiliation`) / PayOut y webhooks HTTPS. |
+| **OCR / Visión Boletas** | `backend/app/ai/receipt_parser.py`, `backend/app/api/v1/boletas.py` | Conectar Claude/Gemini Visión real, afinar extracción de boletas chilenas (subtotal + propina 10%) y defensa contra *prompt injection*. |
+| **MCP & Agente** | `mcp_server/`, `backend/app/ai/chat_charge_parser.py`, `backend/app/api/v1/agente.py` | Pulir tools en `mcp_server/server.py` (lectura + 2 pasos `proponer`→`confirmar`), guardrails y parser de cobros por chat. |
+| **Frontend (Django PWA)** | `frontend/` | Pulir pantallas móviles, Login (correo/RUT/teléfono + Google/Apple), cámara de boletas, QR/NFC y vistas HTMX sobre `api_client.py`. |
+| **Pitch & QA** | `docs/` | Probar flujo completo en Android + iPhone, video de respaldo y pitch de 3–5 min. |
 
 ---
 

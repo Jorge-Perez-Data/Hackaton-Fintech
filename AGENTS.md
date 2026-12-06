@@ -9,10 +9,11 @@
 - **`mcp_server/` (FastMCP):** habla únicamente con el backend FastAPI; nunca recibe tokens de Payku directamente.
 
 ## Propiedad de carpetas por Rol (evitar colisiones en paralelo)
-- **Rol A (Backend & Payku):** `backend/app/providers/`, `backend/app/models/`, `backend/app/services/`, `backend/app/api/v1/`
-- **Rol B (IA Boletas & MCP):** `backend/app/ai/`, `mcp_server/`
-- **Rol C (Frontend Django PWA):** `frontend/`
-- **Rol D (Pitch, Docs & QA):** `docs/`, pruebas end-to-end
+- **Backend & Payku:** `backend/app/providers/`, `backend/app/models/`, `backend/app/services/`, `backend/app/api/v1/{auth,cobros,publico,webhooks,bi}.py`
+- **OCR / Visión de Boletas:** `backend/app/ai/receipt_parser.py`, `backend/app/api/v1/boletas.py`
+- **MCP & Agente:** `mcp_server/`, `backend/app/ai/chat_charge_parser.py`, `backend/app/api/v1/agente.py`
+- **Frontend (Django PWA):** `frontend/`
+- **Pitch, Docs & QA:** `docs/`, pruebas end-to-end
 
 ## Reglas financieras y de seguridad (obligatorias)
 1. **Solo Payku Sandbox (`https://des.payku.cl/api`).** Tokens únicamente en `.env`, jamás en código ni git.
