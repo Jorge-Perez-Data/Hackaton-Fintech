@@ -49,7 +49,12 @@ EJEMPLO = {
 
 
 class OCRError(RuntimeError):
-    pass
+    """reintentar_foto=True: la foto no sirve (borrosa, cortada…); hay que volver a la cámara."""
+
+    def __init__(self, mensaje: str, reintentar_foto: bool = False, consejos: list[str] | None = None):
+        super().__init__(mensaje)
+        self.reintentar_foto = reintentar_foto
+        self.consejos = consejos or []
 
 
 def configurado() -> bool:
@@ -134,6 +139,10 @@ def _llamar_servicio(image_bytes: bytes, content_type: str, filename: str) -> di
         data = r.json()
     except ValueError:
         data = {}
+    d = data.get("detail") if isinstance(data, dict) else None
+    if r.status_code == 422 and isinstance(d, dict) and d.get("reintentar_foto"):
+        raise OCRError(str(d.get("message") or "No pudimos leer bien la foto.")[:200], reintentar_foto=True,
+                       consejos=[str(c)[:160] for c in (d.get("consejos") or [])][:5])
     if r.status_code >= 400:
         raise OCRError((_detalle(data) or f"El lector de boletas respondió {r.status_code}.")[:200])
     if not isinstance(data, dict):
@@ -194,6 +203,10 @@ def normalizar(data: dict, filename: str = "", latencia_ms: int | None = None) -
         "propina_sugerida_clp": _entero(data.get("propina_sugerida_clp")),
         "total_clp": _entero(data.get("total_clp"), subtotal),
         "suma_items_clp": suma,
+        # Contrato del OCR: reintentar_foto (foto dudosa, se puede corregir a mano) y requiere_revision
+        "reintentar_foto": bool(data.get("reintentar_foto")),
+        "mensaje_usuario": str(data.get("mensaje_usuario") or "")[:240],
+        "requiere_revision": bool(data.get("requiere_revision")),
         "suma_cuadrada": not data.get("requiere_revision", False) and suma == subtotal,
         "advertencias": list(dict.fromkeys(motivos + notas))[:8],
         "alerta_prompt_injection": alerta is not None,

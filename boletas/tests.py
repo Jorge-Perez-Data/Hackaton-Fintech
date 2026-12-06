@@ -1,7 +1,7 @@
 from unittest import mock
 
 import httpx
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from boletas import parser as ocr
 from boletas.parser import OCRError, scan_receipt_image
@@ -115,3 +115,41 @@ class OCROAuthTests(SimpleTestCase):
             with self.assertRaisesMessage(OCRError, "Token inválido."):
                 scan_receipt_image(b"img")
 
+
+
+@override_settings(OCR_CLIENT_ID="", OCR_CLIENT_SECRET="", OCR_API_TOKEN="t0k", OCR_API_URL="http://ocr")
+class OCRContratoReintentoTests(SimpleTestCase):
+    def test_422_reintentar_foto_trae_mensaje_y_consejos(self):
+        det = {"detail": {"reintentar_foto": True, "message": "La foto está borrosa", "consejos": ["Acércate", "Más luz"]}}
+        with mock.patch("boletas.parser.httpx.post", return_value=_resp(422, det)):
+            with self.assertRaises(OCRError) as cm:
+                scan_receipt_image(b"img")
+        self.assertTrue(cm.exception.reintentar_foto)
+        self.assertEqual(str(cm.exception), "La foto está borrosa")
+        self.assertEqual(cm.exception.consejos, ["Acércate", "Más luz"])
+
+    def test_200_con_reintentar_y_revision(self):
+        data = dict(RESPUESTA, reintentar_foto=True, mensaje_usuario="Faltó una parte", requiere_revision=True)
+        with mock.patch("boletas.parser.httpx.post", return_value=_resp(200, data)):
+            r = scan_receipt_image(b"img")
+        self.assertTrue(r["reintentar_foto"])
+        self.assertEqual(r["mensaje_usuario"], "Faltó una parte")
+        self.assertTrue(r["requiere_revision"])
+
+
+class EscanearVistaReintentoTests(TestCase):
+    def test_vista_muestra_consejos_y_vuelve_a_la_camara(self):
+        from django.contrib.auth.models import User
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import Client
+        from cobros.models import Receptor
+
+        u = User.objects.create_user(username="r@x.cl", password="x")
+        Receptor.objects.create(user=u, alias="rx")
+        c = Client(); c.force_login(u)
+        err = OCRError("La foto está borrosa", reintentar_foto=True, consejos=["Acércate"])
+        with mock.patch("boletas.views.scan_receipt_image", side_effect=err):
+            r = c.post("/boletas/escanear/", {"action": "scan", "boleta": SimpleUploadedFile("b.jpg", b"x", "image/jpeg")})
+        self.assertContains(r, "La foto está borrosa")
+        self.assertContains(r, "Acércate")
+        self.assertContains(r, 'id="scanForm"')

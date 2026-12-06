@@ -5,12 +5,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
-from boletas.parser import scan_receipt_image
+from boletas.parser import OCRError, scan_receipt_image
 from cobros.consumo import RepartoError, crear_cobro_por_consumo
 from cobros.views import _get_receptor
 
 SESSION_KEY = "boleta_lectura"
-MAX_FOTO_BYTES = 15 * 1024 * 1024
+MAX_FOTO_BYTES = 25 * 1024 * 1024
 
 
 def _fecha_cl(valor) -> str:
@@ -23,6 +23,7 @@ def _fecha_cl(valor) -> str:
 def escanear_boleta_view(request):
     receptor = _get_receptor(request.user)
     lectura = None
+    reintento = None
 
     if request.method == "POST":
         action = request.POST.get("action", "scan")
@@ -35,9 +36,14 @@ def escanear_boleta_view(request):
                 elif not f:
                     messages.error(request, "Elige una foto de la boleta.")
                 elif f.size > MAX_FOTO_BYTES:
-                    messages.error(request, "La foto pesa más de 15 MB. Prueba con una más liviana.")
+                    messages.error(request, "La foto pesa más de 25 MB. Prueba con una más liviana.")
                 else:
                     lectura = scan_receipt_image(f.read(), f.content_type or "image/jpeg", f.name)
+            except OCRError as exc:
+                if exc.reintentar_foto:  # 422 del OCR: la foto no sirve, volver a la cámara con consejos
+                    reintento = {"mensaje": str(exc), "consejos": exc.consejos}
+                else:
+                    messages.error(request, f"No pudimos leer la boleta: {exc}")
             except Exception as exc:
                 messages.error(request, f"No pudimos leer la boleta: {exc}")
             if lectura:
@@ -71,6 +77,7 @@ def escanear_boleta_view(request):
         {
             "receptor": receptor,
             "lectura": lectura,
+            "reintento": reintento,
             "fecha_emision": _fecha_cl((lectura or {}).get("fecha_emision")),
             "yo_nombre": (request.user.first_name or "").strip().split(" ")[0] or receptor.alias or "Yo",
             "contactos_json": [{"id": c.id, "nombre": c.nombre} for c in receptor.contactos.all()] if lectura else [],

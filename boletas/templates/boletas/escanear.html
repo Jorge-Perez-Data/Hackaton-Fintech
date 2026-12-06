@@ -5,6 +5,12 @@
 <div class="m-head"><h1>Dividir una boleta</h1><p>Saca una foto, marca lo que consumió cada uno y calculamos cuánto paga, exacto al peso.</p></div>
 
 {% if not lectura %}
+{% if reintento %}
+  <div class="m-alert bad" role="alert">
+    <strong>{{ reintento.mensaje }}</strong>
+    {% if reintento.consejos %}<ul style="margin:6px 0 0;padding-left:20px;list-style:disc">{% for c in reintento.consejos %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+{% endif %}
 <section class="m-card">
   <div class="m-step"><b>1</b>Sube la boleta</div>
   <form method="post" enctype="multipart/form-data" class="m-form" style="padding-top:0" id="scanForm">
@@ -34,6 +40,17 @@
     <span>{{ lectura.comercio|default:"Comercio sin nombre" }}</span>
     {% if fecha_emision %}<span>{{ fecha_emision }}</span>{% endif %}
   </div>
+  {% if lectura.reintentar_foto %}
+    <div class="m-alert" id="fotoDudosa" style="margin:0 14px 12px">
+      {{ lectura.mensaje_usuario|default:"La foto no se leyó del todo bien." }}
+      <div class="m-actions" style="padding:10px 0 0">
+        <a href="{% url 'boletas:escanear' %}" class="m-btn soft">Sacar otra foto</a>
+        <button type="button" class="m-btn ghost" onclick="document.getElementById('fotoDudosa').hidden=true;document.getElementById('itemsTable').scrollIntoView({block:'start'})">Corregir a mano</button>
+      </div>
+    </div>
+  {% elif lectura.requiere_revision %}
+    <div class="m-alert" style="margin:0 14px 12px">Revisa los montos antes de cobrar: puedes corregir cada producto tocándolo.</div>
+  {% endif %}
   {% if lectura.alerta_prompt_injection %}
     <div class="m-alert bad" style="margin:0 14px 12px">La boleta traía texto sospechoso y lo ignoramos. Revisa los montos con calma.</div>
   {% endif %}
@@ -104,11 +121,31 @@
 {% block extra_js %}
 {% if not lectura %}
 <script>
-  document.getElementById("scanForm").addEventListener("submit", () => {
-    const b = document.getElementById("scanBtn");
-    b.setAttribute("aria-busy", "true"); b.textContent = "Leyendo boleta…";
-    setTimeout(() => (b.disabled = true), 0);
-  });
+  (function () {
+    const form = document.getElementById("scanForm"), input = document.getElementById("boletaFile"), b = document.getElementById("scanBtn");
+    // Achica la foto en el celular (máx. 1600 px, JPEG) para que suba rápido con datos móviles
+    async function achicar(file) {
+      if (!file || !/^image\//.test(file.type) || !window.createImageBitmap || !window.DataTransfer) return;
+      const img = await createImageBitmap(file), max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+      if (k === 1 && file.size < 1.5e6) return;
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+      if (!blob || blob.size >= file.size) return;
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }));
+      input.files = dt.files;
+    }
+    let listo = false;
+    form.addEventListener("submit", async (e) => {
+      if (listo) return;
+      e.preventDefault();
+      b.setAttribute("aria-busy", "true"); b.textContent = "Leyendo boleta…"; b.disabled = true;
+      try { await achicar(input.files[0]); } catch (_) {}
+      listo = true; form.submit();
+    });
+  })();
 </script>
 {% endif %}
 {% if lectura %}
