@@ -1,0 +1,80 @@
+{% extends "legal/_base.html" %}
+{% block title %}Política de Privacidad — {{ APP_NAME }}{% endblock %}
+{% block doc_title %}Política de Privacidad{% endblock %}
+{% block doc %}
+<p class="m-legal-lead">Esta política explica qué datos personales tratamos, para qué, con quién los compartimos y cómo puedes ejercer tus derechos, conforme a la Ley N° 19.628 sobre Protección de la Vida Privada, modificada por la Ley N° 21.719.</p>
+
+<nav class="m-legal-toc" aria-label="Contenido">
+  <a href="#responsable">1. Responsable</a><a href="#datos">2. Datos que tratamos</a><a href="#finalidades">3. Finalidades y base legal</a>
+  <a href="#terceros">4. Con quién los compartimos</a><a href="#internacional">5. Transferencias internacionales</a>
+  <a href="#conservacion">6. Cuánto tiempo los guardamos</a><a href="#seguridad">7. Seguridad</a><a href="#derechos">8. Tus derechos</a>
+  <a href="#pagadores">9. Si solo pagas</a><a href="#cambios">10. Cambios</a>
+</nav>
+
+<h2 id="responsable">1. Responsable del tratamiento</h2>
+<p>El responsable del tratamiento de tus datos es {{ responsable }}. Contacto para temas de privacidad: <a href="mailto:{{ correo_privacidad }}">{{ correo_privacidad }}</a>.</p>
+
+<h2 id="datos">2. Datos que tratamos</h2>
+<ul>
+  <li><b>Identificación y contacto:</b> nombre, correo electrónico, teléfono, RUT y alias.</li>
+  <li><b>Datos para recibir pagos:</b> banco, tipo y número de cuenta. Se muestran siempre enmascarados.</li>
+  <li><b>Operaciones:</b> cobros, montos, estados de pago, retiros y comprobantes.</li>
+  <li><b>Contactos que tú agregas:</b> nombre y teléfono o correo de las personas a quienes cobras.</li>
+  <li><b>Contenido que nos envías:</b> fotos de boletas, notas de voz y preguntas al asistente.</li>
+  <li><b>Datos técnicos:</b> registros de seguridad, IP parcial y tipo de dispositivo al aceptar estos documentos.</li>
+</ul>
+<p class="m-legal-box"><b>No tratamos datos de tarjetas</b> ni las credenciales de tu banco: el pago lo procesa Payku en su propio sitio. Tampoco guardamos los datos bancarios de quien te paga.</p>
+
+<h2 id="finalidades">3. Finalidades y base legal</h2>
+<table class="m-legal-table">
+  <thead><tr><th>Para qué</th><th>Base legal</th></tr></thead>
+  <tbody>
+    <tr><td>Crear tu cuenta, generar cobros, links y QR, y depositarte lo cobrado</td><td>Ejecución del contrato (Términos y Condiciones)</td></tr>
+    <tr><td>Verificar pagos con Payku, prevenir fraude y proteger tu cuenta</td><td>Interés legítimo y obligación legal</td></tr>
+    <tr><td>Avisarte cuando te pagan (push y correo) y enviar comprobantes</td><td>Ejecución del contrato</td></tr>
+    <tr><td>Leer boletas, transcribir tu voz y responder al asistente</td><td>Tu consentimiento, al usar cada función</td></tr>
+    <tr><td>Enviarte novedades del servicio</td><td>Tu consentimiento, que puedes retirar cuando quieras</td></tr>
+    <tr><td>Cumplir obligaciones tributarias y de prevención de lavado de activos</td><td>Obligación legal</td></tr>
+  </tbody>
+</table>
+<p>No vendemos tus datos ni los usamos para publicidad de terceros. No tomamos decisiones sobre ti basadas únicamente en tratamiento automatizado.</p>
+
+<h2 id="terceros">4. Con quién los compartimos</h2>
+<p>Solo con proveedores que nos prestan servicios (encargados del tratamiento), bajo contrato y solo para la finalidad indicada:</p>
+<ul>
+  <li><b>Payku</b>: procesamiento de pagos, anulaciones y depósitos a tu cuenta.</li>
+  <li><b>Google Cloud</b> y <b>Supabase</b>: alojamiento de la aplicación y de la base de datos.</li>
+  <li><b>Proveedor de correo</b> (Brevo): envío de avisos y comprobantes.</li>
+  <li><b>Servicios de lectura de boletas, asistente y voz</b>: procesan la foto, el audio o la pregunta para responderte. La foto de la boleta no se guarda.</li>
+</ul>
+<p>También podremos entregar datos a autoridades cuando una ley o una resolución judicial lo exija.</p>
+
+<h2 id="internacional">5. Transferencias internacionales</h2>
+<p>Algunos de estos proveedores almacenan o procesan datos fuera de Chile (por ejemplo, en Estados Unidos o la Unión Europea). Solo trabajamos con proveedores que ofrecen garantías adecuadas de protección y seguridad.</p>
+
+<h2 id="conservacion">6. Cuánto tiempo los guardamos</h2>
+<ul>
+  <li>Datos de tu cuenta: mientras la cuenta esté activa.</li>
+  <li>Registros de operaciones y comprobantes: el plazo que exijan las normas tributarias y de prevención de lavado de activos, aun si eliminas tu cuenta. En ese caso se desvinculan de tu identidad en todo lo posible.</li>
+  <li>Fotos de boletas y notas de voz: no se guardan; solo el resultado que confirmes.</li>
+  <li>Registro de consentimientos: el tiempo necesario para acreditar que los diste.</li>
+</ul>
+
+<h2 id="seguridad">7. Seguridad</h2>
+<p>Usamos conexión cifrada (HTTPS), control de acceso por usuario en la base de datos, links de pago firmados que no se pueden adulterar, verificación de cada pago directamente con Payku, registros de auditoría y confirmación explícita antes de mover dinero. Si ocurre un incidente que afecte tus datos, te avisaremos y lo informaremos a la autoridad según la ley.</p>
+
+<h2 id="derechos">8. Tus derechos</h2>
+<p>Puedes ejercer en cualquier momento tus derechos de <b>acceso, rectificación, supresión, oposición, portabilidad y bloqueo</b>, y retirar tu consentimiento:</p>
+<ul>
+  <li>Desde la app, en <b>Mi perfil → Privacidad y datos</b>: descargar tus datos, corregirlos, gestionar las comunicaciones o eliminar tu cuenta.</li>
+  <li>O escribiendo a <a href="mailto:{{ correo_privacidad }}">{{ correo_privacidad }}</a>. Respondemos dentro de los plazos legales.</li>
+</ul>
+<p>Si no quedas conforme con nuestra respuesta, puedes reclamar ante la <b>Agencia de Protección de Datos Personales</b>.</p>
+
+<h2 id="pagadores">9. Si solo pagas un cobro</h2>
+<p>No necesitas cuenta. Usamos el nombre y el correo que escribas solo para identificar tu pago ante quien te cobró y enviarte el comprobante. Tus datos de tarjeta o banco los ingresas directamente en Payku.</p>
+
+<h2 id="cambios">10. Cambios a esta política</h2>
+<p>Si la modificamos, publicaremos la nueva versión aquí y, si el cambio es relevante, te pediremos aceptarla al entrar a la app.</p>
+{% endblock %}
+{% block otro_doc %}Lee también los <a href="{% url 'legal_terminos' %}">Términos y Condiciones</a>.{% endblock %}

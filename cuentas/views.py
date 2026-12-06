@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from cobros.models import Receptor
 from cobros.utils import make_qr_svg
+from cuentas import legal
 from cobros.supabase_sync import registrar_auditoria, sync_receptor
 from cobros.bancos import bancos_payku
 from cobros.utils import TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
@@ -57,6 +58,8 @@ def registro_view(request):
         password = request.POST.get("password", "")
         if not nombre or not email or len(password) < 6:
             messages.error(request, "Completa nombre, correo y una contraseña de al menos 6 caracteres.")
+        elif not (request.POST.get("acepta_terminos") and request.POST.get("acepta_privacidad")):
+            messages.error(request, "Para crear tu cuenta debes aceptar los Términos y Condiciones y la Política de Privacidad.")
         elif User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
             messages.error(request, "Ya existe una cuenta registrada con ese correo.")
         else:
@@ -69,12 +72,16 @@ def registro_view(request):
                 last_name=partes[1] if len(partes) > 1 else "",
             )
             receptor = Receptor.objects.create(user=user, alias=_unique_alias(nombre))
+            legal.registrar(request, user, "terminos")
+            legal.registrar(request, user, "privacidad")
+            if request.POST.get("acepta_comunicaciones"):
+                legal.registrar(request, user, "comunicaciones")
             sb_rec_id = sync_receptor(receptor)
             registrar_auditoria(actor_tipo="usuario", accion="registro_usuario", entidad="receptor", entidad_id=sb_rec_id, detalle={"alias": receptor.alias})
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             messages.success(request, "Cuenta creada. Completa tus datos de receptor para empezar a cobrar.")
             return redirect("cuentas:alta_receptor")
-    return render(request, "cuentas/registro.html", {"hide_nav": True})
+    return render(request, "cuentas/registro.html", {"hide_nav": True, "form": request.POST})
 
 
 @login_required

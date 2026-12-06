@@ -55,7 +55,7 @@ class AppDjangoFlowTests(TestCase):
     def test_registro_y_alta_receptor(self):
         resp = self.client.post(
             "/cuentas/registro/",
-            {"nombre": "Diego Pérez", "email": "diego@nuevo.cl", "password": "password123"},
+            {"nombre": "Diego Pérez", "email": "diego@nuevo.cl", "password": "password123", "acepta_terminos": "1", "acepta_privacidad": "1"},
         )
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp.headers["Location"], "/cuentas/receptor/")

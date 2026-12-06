@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="m-card m-legal">
+  <header class="m-legal-head">
+    <div class="m-label-sm">{{ APP_NAME }} · Documento legal</div>
+    <h1>{% block doc_title %}{% endblock %}</h1>
+    <p class="m-legal-meta">Vigente desde el {{ version }}</p>
+  </header>
+  {% block doc %}{% endblock %}
+  <footer class="m-legal-foot">
+    ¿Dudas? Escríbenos a <a href="mailto:{{ correo_privacidad }}">{{ correo_privacidad }}</a>.
+    {% block otro_doc %}{% endblock %}
+  </footer>
+</article>
+{% endblock %}

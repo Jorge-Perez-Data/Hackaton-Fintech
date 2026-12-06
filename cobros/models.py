@@ -306,3 +306,31 @@ class PushSuscripcion(models.Model):
 
     def __str__(self) -> str:
         return f"Push de {self.user_id} ({self.endpoint[:40]}…)"
+
+
+class Consentimiento(models.Model):
+    """
+    Registro de cada aceptación o retiro de consentimiento (Ley 21.719): qué documento,
+    qué versión, cuándo y desde dónde. Es evidencia: no se edita, se agrega una fila nueva.
+    """
+
+    TIPOS = [
+        ("terminos", "Términos y Condiciones"),
+        ("privacidad", "Tratamiento de datos personales"),
+        ("comunicaciones", "Novedades por correo"),
+    ]
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="consentimientos")
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    version = models.CharField(max_length=20)
+    aceptado = models.BooleanField(default=True)
+    ip_parcial = models.CharField(max_length=45, blank=True)  # IP truncada (sin el último bloque)
+    user_agent = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "tipo", "-created_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} {self.tipo} v{self.version} {'✓' if self.aceptado else '✗'}"

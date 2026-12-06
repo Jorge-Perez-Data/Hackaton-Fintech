@@ -76,6 +76,11 @@
   <button type="submit" class="m-cta inline">Guardar</button>
 </form>
 
+<a href="{% url 'cuentas:privacidad_datos' %}" class="m-card m-remind" style="text-decoration:none">
+  <div style="min-width:0"><div class="t">Privacidad y datos</div><div class="s">Consentimientos, descargar tus datos o eliminar tu cuenta.</div></div>
+  <span class="m-btn m-remind-btn" aria-hidden="true">Ver</span>
+</a>
+
 <form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
 {% endblock %}
 

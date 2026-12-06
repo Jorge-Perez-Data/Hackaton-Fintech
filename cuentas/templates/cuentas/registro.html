@@ -3,21 +3,39 @@
 {% block content %}
 <div class="m-head"><h1>Crear cuenta</h1><p>En un minuto estás cobrando con QR.</p></div>
 
-<form method="post" class="m-card m-form">
+<form method="post" class="m-card m-form" id="registroForm">
   {% csrf_token %}
   <div>
     <label class="m-label" for="nombre">Nombre</label>
-    <input id="nombre" name="nombre" required autocomplete="name" placeholder="Camila Rojas" class="m-input" />
+    <input id="nombre" name="nombre" required autocomplete="name" placeholder="Camila Rojas" class="m-input" value="{{ form.nombre|default:'' }}" />
   </div>
   <div>
     <label class="m-label" for="email">Correo</label>
-    <input id="email" name="email" type="email" required autocomplete="email" inputmode="email" autocapitalize="none" placeholder="camila@correo.cl" class="m-input" />
+    <input id="email" name="email" type="email" required autocomplete="email" inputmode="email" autocapitalize="none" placeholder="camila@correo.cl" class="m-input" value="{{ form.email|default:'' }}" />
   </div>
   <div>
     <label class="m-label" for="password">Contraseña</label>
     <input id="password" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" class="m-input" />
   </div>
-  <button type="submit" class="m-cta inline">Continuar</button>
+
+  <fieldset class="m-consent">
+    <legend class="m-label">Tus datos y tu consentimiento</legend>
+    <label class="m-consent-row">
+      <input type="checkbox" name="acepta_terminos" value="1" required {% if form.acepta_terminos %}checked{% endif %} />
+      <span>Acepto los <a href="{% url 'legal_terminos' %}" target="_blank" rel="noopener">Términos y Condiciones</a>. <em>Obligatorio</em></span>
+    </label>
+    <label class="m-consent-row">
+      <input type="checkbox" name="acepta_privacidad" value="1" required {% if form.acepta_privacidad %}checked{% endif %} />
+      <span>Autorizo el tratamiento de mis datos personales (nombre, correo, RUT, teléfono y cuenta bancaria) para operar mi cuenta y recibir mis pagos, según la <a href="{% url 'legal_privacidad' %}" target="_blank" rel="noopener">Política de Privacidad</a>. <em>Obligatorio</em></span>
+    </label>
+    <label class="m-consent-row">
+      <input type="checkbox" name="acepta_comunicaciones" value="1" {% if form.acepta_comunicaciones %}checked{% endif %} />
+      <span>Quiero recibir novedades de {{ APP_NAME }} por correo. <em>Opcional, puedes cambiarlo cuando quieras</em></span>
+    </label>
+  </fieldset>
+
+  <button type="submit" class="m-cta inline">Crear cuenta</button>
+  <p class="m-note" style="padding:0">Nunca te pediremos datos de tu tarjeta. Los pagos los procesa Payku.</p>
 </form>
 <a href="{% url 'cuentas:login' %}" class="m-btn link">Ya tengo cuenta</a>
 {% endblock %}
