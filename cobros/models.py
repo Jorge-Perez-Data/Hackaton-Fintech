@@ -164,3 +164,40 @@ class EventoPago(models.Model):
 
     def __str__(self) -> str:
         return f"{self.origen}:{self.estado_reportado} ({self.created_at:%H:%M:%S})"
+
+
+class Payout(models.Model):
+    """Retiro del receptor: Payku paga desde la wallet a su cuenta bancaria (POST /api/wallet/payout)."""
+
+    ESTADO_CHOICES = [
+        ("pending", "Registrado"),
+        ("processing", "En proceso"),
+        ("success", "Depositado"),
+        ("banking_error", "Rechazado por el banco"),
+        ("fraud_prevention", "Rechazado por control de fraude"),
+    ]
+    EN_PROCESO = ("pending", "processing")
+    FALLIDOS = ("banking_error", "fraud_prevention")
+
+    receptor = models.ForeignKey(Receptor, on_delete=models.CASCADE, related_name="payouts")
+    monto_clp = models.BigIntegerField()
+    estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="pending", db_index=True)
+    provider_order = models.CharField(max_length=50, unique=True)
+    provider_payout_id = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    cuenta_enmascarada = models.CharField(max_length=80, blank=True)
+    detalle = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Payout {self.provider_order} ${self.monto_clp} ({self.estado})"
+
+
+class PayoutParte(models.Model):
+    """Qué cobros pagados se liquidaron en cada retiro. parte única = no se retira dos veces."""
+
+    payout = models.ForeignKey(Payout, on_delete=models.CASCADE, related_name="partes")
+    parte = models.OneToOneField(Parte, on_delete=models.CASCADE, related_name="payout_link")

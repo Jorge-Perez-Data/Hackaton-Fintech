@@ -21,6 +21,10 @@
     </div>
   </div>
 
+  <a href="{% url 'cobros:retirar' %}" class="flex items-center justify-between bg-[#1D4ED8] text-white rounded-2xl px-4 py-3 text-sm font-semibold shadow-sm">
+    <span>Retirar a mi cuenta</span><span aria-hidden="true">→</span>
+  </a>
+
   {% if saldo_supabase %}
     <section class="bg-white rounded-2xl border border-[#DBEAFE] p-4 space-y-2 text-xs shadow-sm">
       <div class="flex items-center justify-between">

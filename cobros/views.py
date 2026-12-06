@@ -299,3 +299,67 @@ def mcp_confirmar_cobro_api(request, solicitud_id: int):
     sb_sol_id = sync_solicitud_cobro(sol, origen="agente")
     registrar_auditoria(actor_tipo="agente", accion="confirmar_cobro_humano", entidad="solicitud_cobro", entidad_id=sb_sol_id, detalle={"codigo": sol.codigo})
     return JsonResponse({"id": sol.id, "codigo": sol.codigo, "estado": sol.estado, "public_pay_url": sol.public_pay_url})
+
+
+# --- PayOut: retirar lo cobrado a la cuenta del receptor ---
+
+@login_required
+def retirar_view(request):
+    from cobros import payouts as po
+    from cobros.models import Payout
+
+    receptor = _get_receptor(request.user)
+    if request.method == "POST":
+        try:
+            if request.POST.get("action") == "verificar":
+                p = get_object_or_404(Payout, pk=request.POST.get("payout_id"), receptor=receptor)
+                po.verificar_payout(p)
+            else:
+                p = po.retirar(receptor)
+                if p.estado == "success":
+                    messages.success(request, f"Listo: depositamos ${p.monto_clp:,} en {p.cuenta_enmascarada}.".replace(",", "."))
+                elif p.estado in Payout.FALLIDOS:
+                    messages.error(request, f"El retiro fue rechazado ({p.get_estado_display()}). Tu saldo sigue disponible.")
+                else:
+                    messages.success(request, "Retiro registrado en Payku. Se deposita en unos minutos.")
+        except DomainError as exc:
+            messages.error(request, str(exc))
+        return redirect("cobros:retirar")
+
+    return render(
+        request,
+        "cobros/retirar.html",
+        {
+            "receptor": receptor,
+            "saldo": po.calcular_saldo(receptor),
+            "cuenta": po.describir_cuenta(receptor) if po.cuenta_lista(receptor) else None,
+            "payouts": receptor.payouts.prefetch_related("partes")[:20],
+            "active_tab": "plata",
+        },
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def payout_webhook_view(request):
+    """Aviso de Payku sobre un PayOut: solo gatilla una re-consulta del estado real."""
+    from cobros import payouts as po
+    from cobros.models import Payout
+
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        data = request.POST.dict()
+    pid = data.get("identifier_payout") or data.get("id")
+    payout = None
+    if data.get("order"):
+        payout = Payout.objects.filter(provider_order=data["order"]).first()
+    if payout is None and pid:
+        payout = Payout.objects.filter(provider_payout_id=pid).first()
+    if payout is None:
+        return JsonResponse({"received": True, "matched": False})
+    try:
+        po.verificar_payout(payout)
+    except DomainError:
+        pass
+    return JsonResponse({"received": True, "matched": True, "estado": payout.estado})
