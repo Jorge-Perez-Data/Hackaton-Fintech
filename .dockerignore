@@ -8,7 +8,6 @@ db.sqlite3
 staticfiles/
 backend/
 frontend/
-mcp_server/
 .git/
 .claude/
 *.log

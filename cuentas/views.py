@@ -10,7 +10,8 @@ from django.shortcuts import redirect, render
 
 from cobros.models import Receptor
 from cobros.supabase_sync import registrar_auditoria, sync_receptor
-from cobros.utils import BANCOS_CHILE, TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
+from cobros.bancos import bancos_payku
+from cobros.utils import TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
 
 
 def _unique_alias(base: str) -> str:
@@ -94,6 +95,8 @@ def alta_receptor_view(request):
             messages.error(request, "Ingresa un alias válido (solo letras, números o guion).")
         elif Receptor.objects.exclude(pk=receptor.pk).filter(alias=alias).exists():
             messages.error(request, f"El alias @{alias} ya está ocupado. Elige otro.")
+        elif banco and banco not in {n for n, _ in bancos_payku()} and banco != receptor.banco:
+            messages.error(request, "Elige un banco de la lista.")
         elif not banco or not (numero_cuenta or receptor.numero_cuenta) or not telefono:
             messages.error(request, "Completa banco, número de cuenta y teléfono.")
         else:
@@ -117,7 +120,7 @@ def alta_receptor_view(request):
         "cuentas/alta_receptor.html",
         {
             "receptor": receptor,
-            "bancos": BANCOS_CHILE,
+            "bancos": [(n, n) for n, _ in bancos_payku()],
             "tipos_cuenta": TIPOS_CUENTA,
             "active_tab": "perfil",
         },

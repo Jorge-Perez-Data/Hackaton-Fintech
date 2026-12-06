@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
-from cobros.services import DomainError, cancelar_solicitud, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.services import DomainError, anular_pago, cancelar_solicitud, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
 from cobros.supabase_sync import get_saldo_receptor, registrar_auditoria, sync_solicitud_cobro
 from cobros.utils import make_qr_svg, whatsapp_link
 
@@ -137,6 +137,8 @@ def detalle_cobro_view(request, solicitud_id: int):
         "cobros/detalle.html",
         {
             "links_personas": links_personas,
+            "pagos_anulables": [p for p in cobro.partes.select_related("payout_link") if p.estado == "pagada"
+                                and p.provider_tx_id and not hasattr(p, "payout_link")],
             "whatsapp_general": whatsapp_general,
             "receptor": receptor,
             "cobro": cobro,
@@ -215,6 +217,22 @@ def cancelar_cobro_view(request, solicitud_id: int):
     except DomainError as exc:
         messages.error(request, str(exc))
     return redirect("cobros:detalle", solicitud_id=cobro.id)
+
+
+@login_required
+@require_http_methods(["POST"])
+def anular_pago_view(request, solicitud_id: int, parte_id: int):
+    receptor = _get_receptor(request.user)
+    parte = get_object_or_404(Parte, pk=parte_id, solicitud_id=solicitud_id, solicitud__receptor=receptor)
+    if request.POST.get("confirmado") != "1":
+        messages.error(request, "Confirma la anulación antes de enviarla.")
+    else:
+        try:
+            anular_pago(receptor=receptor, parte=parte)
+            messages.success(request, f"Pago de {parte.pagador_alias} anulado en Payku. Se le devuelve a su medio de pago.")
+        except DomainError as exc:
+            messages.error(request, str(exc))
+    return redirect("cobros:detalle", solicitud_id=solicitud_id)
 
 
 def _datos_payku_mi_plata(receptor) -> dict:
@@ -297,86 +315,6 @@ def mi_plata_view(request):
             "active_tab": "plata",
         },
     )
-
-
-# --- Endpoints JSON simples para el servidor MCP (Dueño: Rol MCP) ---
-def _check_mcp_token(request) -> bool:
-    auth = request.headers.get("Authorization", "")
-    return auth == f"Bearer {settings.MCP_API_TOKEN}"
-
-
-@csrf_exempt
-def mcp_cobros_api(request):
-    if not _check_mcp_token(request):
-        return JsonResponse({"detail": "Token MCP inválido."}, status=401)
-    receptor = Receptor.objects.first()
-    if not receptor:
-        return JsonResponse({"detail": "No existe receptor configurado."}, status=404)
-
-    if request.method == "GET":
-        estado = request.GET.get("estado")
-        qs = SolicitudCobro.objects.filter(receptor=receptor).prefetch_related("partes")
-        if estado:
-            qs = qs.filter(estado=estado)
-        return JsonResponse(
-            {
-                "cobros": [
-                    {
-                        "id": s.id,
-                        "codigo": s.codigo,
-                        "concepto": s.concepto,
-                        "monto_total_clp": s.monto_total_clp,
-                        "monto_pagado_clp": s.monto_pagado_clp,
-                        "estado": s.estado,
-                        "public_pay_url": s.public_pay_url,
-                    }
-                    for s in qs[:20]
-                ]
-            }
-        )
-
-    if request.method == "POST":
-        try:
-            body = json.loads(request.body.decode("utf-8"))
-            sol = crear_solicitud_cobro(
-                receptor=receptor,
-                concepto=body["concepto"],
-                modo="single",
-                monto_total_clp=int(body["monto_clp"]),
-                estado_inicial="propuesta",  # Siempre 2 pasos desde MCP
-                idempotency_key=body.get("idempotency_key"),
-                origen="agente",
-            )
-            return JsonResponse(
-                {
-                    "solicitud_id": sol.id,
-                    "codigo": sol.codigo,
-                    "estado": sol.estado,
-                    "monto_total_clp": sol.monto_total_clp,
-                    "requiere_confirmacion_humana": True,
-                },
-                status=201,
-            )
-        except Exception as exc:
-            return JsonResponse({"detail": str(exc)}, status=422)
-
-    return JsonResponse({"detail": "Método no permitido."}, status=405)
-
-
-@csrf_exempt
-@require_http_methods(["POST"])
-def mcp_confirmar_cobro_api(request, solicitud_id: int):
-    if not _check_mcp_token(request):
-        return JsonResponse({"detail": "Token MCP inválido."}, status=401)
-    sol = get_object_or_404(SolicitudCobro, pk=solicitud_id)
-    if sol.estado != "propuesta":
-        return JsonResponse({"detail": f"Estado actual '{sol.estado}' no es 'propuesta'."}, status=409)
-    sol.estado = "pendiente"
-    sol.save(update_fields=["estado"])
-    EventoPago.objects.create(origen="mcp", estado_reportado="confirmada_humano", payload_sanitizado={"solicitud_id": sol.id})
-    sb_sol_id = sync_solicitud_cobro(sol, origen="agente")
-    registrar_auditoria(actor_tipo="agente", accion="confirmar_cobro_humano", entidad="solicitud_cobro", entidad_id=sb_sol_id, detalle={"codigo": sol.codigo})
-    return JsonResponse({"id": sol.id, "codigo": sol.codigo, "estado": sol.estado, "public_pay_url": sol.public_pay_url})
 
 
 # --- PayOut: retirar lo cobrado a la cuenta del receptor ---

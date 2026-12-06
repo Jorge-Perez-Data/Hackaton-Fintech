@@ -12,7 +12,8 @@ from cobros.providers.base import PaymentProvider, PaymentProviderError
 from cobros.providers.payku import get_payment_provider
 from cobros.services import DomainError
 from cobros.supabase_sync import mask_account, registrar_auditoria, sync_payout
-from cobros.utils import BANCO_SBIF, TIPO_CUENTA_PAYKU, validate_chilean_rut
+from cobros.bancos import codigo_banco
+from cobros.utils import TIPO_CUENTA_PAYKU, validate_chilean_rut
 
 
 def cuenta_lista(receptor: Receptor) -> bool:
@@ -20,7 +21,7 @@ def cuenta_lista(receptor: Receptor) -> bool:
 
 
 def describir_cuenta(receptor: Receptor) -> str:
-    return f"{receptor.get_banco_display() or receptor.banco} {mask_account(receptor.numero_cuenta or '')}".strip()
+    return f"{receptor.banco} {mask_account(receptor.numero_cuenta or '')}".strip()
 
 
 def partes_por_retirar(receptor: Receptor):
@@ -51,7 +52,7 @@ def _datos_payku(receptor: Receptor) -> dict:
         raise DomainError("Primero registra la cuenta bancaria donde quieres recibir tu plata.")
     if not validate_chilean_rut(receptor.rut):
         raise DomainError("El RUT de tu cuenta no es válido. Revísalo en tus datos de cobro.")
-    banco = BANCO_SBIF.get(receptor.banco)
+    banco = codigo_banco(receptor.banco)
     if not banco:
         raise DomainError(f"Payku aún no permite depositar a {receptor.banco}.")
     numero = re.sub(r"\D", "", receptor.numero_cuenta)
