@@ -48,14 +48,43 @@ def _evento(tipo: str, **kw) -> str:
     return "data: " + json.dumps({"type": tipo, **kw}, ensure_ascii=False) + "\n\n"
 
 
-def stream(mensaje: str, user_id: str):
-    """Genera eventos SSE (start, tool, token, end, error) tal como los emite el chatbot."""
+VOCES = ("rapida", "es")  # rapida: eleven_flash_v2_5 · es: eleven_multilingual_v2 (más pausada)
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+def transcribir(audio: bytes, nombre: str, content_type: str, idioma: str = "spa") -> str:
+    """Nota de voz → texto (POST /voz/transcribir del chatbot, ElevenLabs Scribe)."""
+    for intento in (0, 1):
+        headers = {"Authorization": f"Bearer {_get_token(force=intento == 1)}"}
+        try:
+            r = httpx.post(f"{settings.CHATBOT_API_URL}/voz/transcribir", headers=headers,
+                           files={"audio": (nombre, audio, content_type)}, data={"idioma": idioma}, timeout=30.0)
+        except httpx.HTTPError as exc:
+            raise ChatbotError("No pudimos transcribir el audio.") from exc
+        if r.status_code == 401 and intento == 0:
+            continue
+        if r.status_code == 503:
+            raise ChatbotError("La voz no está activada en el asistente.")
+        if r.status_code == 422:
+            raise ChatbotError("No se escuchó nada. Intenta de nuevo.")
+        if r.status_code != 200:
+            raise ChatbotError("No pudimos transcribir el audio.")
+        return str(r.json().get("texto", "")).strip()
+    raise ChatbotError("El asistente rechazó las credenciales.")
+
+
+def stream(mensaje: str, user_id: str, voz: str | None = None):
+    """Reenvía los eventos SSE del chatbot (start, tool, token, card, end, error).
+    Con voz, usa /chat/stream-voz y además llegan eventos audio (PCM16 24 kHz) y audio_error."""
     payload = {"message": mensaje, "user_id": user_id}
+    ruta = "/chat/stream"
+    if voz in VOCES:
+        payload["voz"], ruta = voz, "/chat/stream-voz"
     for intento in (0, 1):  # un reintento si el token venció (401)
         try:
             headers = {"Authorization": f"Bearer {_get_token(force=intento == 1)}", "Accept": "text/event-stream"}
-            with httpx.stream("POST", f"{settings.CHATBOT_API_URL}/chat/stream", json=payload,
-                              headers=headers, timeout=httpx.Timeout(60.0, connect=10.0)) as r:
+            with httpx.stream("POST", f"{settings.CHATBOT_API_URL}{ruta}", json=payload,
+                              headers=headers, timeout=httpx.Timeout(90.0, connect=10.0)) as r:
                 if r.status_code == 401 and intento == 0:
                     continue
                 if r.status_code != 200:

@@ -512,6 +512,21 @@ body {
   display: flex; align-items: center; justify-content: center; color: var(--pay-muted); font-size: 22px; }
 .theme-pay .m-search-1 input[type=search]::-webkit-search-cancel-button { display: none; }
 
+/* Asistente: voz y micrófono */
+.theme-pay .m-chatbar { grid-template-columns: 52px 1fr 52px; }
+.theme-pay .m-chatbar.sin-mic { grid-template-columns: 1fr 52px; }
+.theme-pay .m-mic { min-height: 52px; border-radius: 10px; border: 1px solid rgba(58,86,196,.35); background: rgba(58,86,196,.08); color: var(--pay-trust); display: flex; align-items: center; justify-content: center; }
+.theme-pay .m-mic.rec { background: var(--pay-primary); border-color: var(--pay-primary); color: #fff; animation: mpulse 1.2s ease-in-out infinite; }
+.theme-pay .m-mic.busy { opacity: .6; }
+.theme-pay .m-mic:disabled { opacity: .45; }
+@keyframes mpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(200,29,119,.45); } 50% { box-shadow: 0 0 0 8px rgba(200,29,119,0); } }
+.theme-pay .m-voz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 2px 0; font-size: 14px; color: #374151; }
+.theme-pay .m-voz-check { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+.theme-pay .m-voz-check input { width: 20px; height: 20px; accent-color: var(--pay-trust); }
+.theme-pay .m-voz-vel { display: inline-flex; align-items: center; gap: 6px; color: var(--pay-muted); }
+.theme-pay .m-voz-sel { min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; background: #fff; font-size: 14px; color: #111827; }
+.theme-pay .m-voz-stop { min-height: 36px !important; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--pay-primary); font-size: 13px; font-weight: 600; }
+.theme-pay .m-msg.small { font-size: 13px; }
 /* --- Boleta: la tarjeta de "Yo" (ya pagó en el local, no se le cobra) --- */
 .theme-pay .m-pcard.yo { background: #F7F8FA; border-style: dashed; border-top-style: solid; }
 .theme-pay .m-pcard.yo .a { color: var(--pay-muted); }
