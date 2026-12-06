@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Recuperar contraseña — {{ APP_NAME }}{% endblock %}
+{% block title %}Recuperar PIN — {{ APP_NAME }}{% endblock %}
 {% block content %}
 <div class="m-auth-hero">
-  <h1>Recupera tu contraseña</h1>
-  <p>Escribe el correo de tu cuenta y te enviamos un enlace para crear una nueva.</p>
+  <h1>Recupera tu PIN</h1>
+  <p>Escribe el correo de tu cuenta y te enviamos un enlace para crear uno nuevo.</p>
 </div>
 <form method="post" class="m-card m-form">
   {% csrf_token %}

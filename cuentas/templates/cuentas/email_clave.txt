@@ -1,9 +1,9 @@
 Hola{% if user.first_name %} {{ user.first_name }}{% endif %},
 
-Pediste crear una contraseña nueva para tu cuenta de SD Pay. Entra a este enlace (vence en 1 hora y sirve una sola vez):
+Pediste crear un PIN nuevo para tu cuenta de SD Pay. Entra a este enlace (vence en 1 hora y sirve una sola vez):
 
 {{ protocol }}://{{ domain }}{% url 'cuentas:clave_nueva' uidb64=uid token=token %}
 
-Si no fuiste tú, ignora este correo: tu contraseña sigue igual.
+Si no fuiste tú, ignora este correo: tu PIN sigue igual.
 
 — SD Pay

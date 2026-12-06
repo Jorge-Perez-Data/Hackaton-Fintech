@@ -573,3 +573,10 @@ body {
 .theme-pay .m-label .opt { color: var(--pay-muted); font-weight: 400; font-size: 12px; }
 .theme-pay .m-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
 .theme-pay .m-chip { padding: 0 4px; font-size: 13px; }
+/* PIN de 6 dígitos */
+.theme-pay .m-pin { position: relative; }
+.theme-pay .m-pin-input { font-family: var(--mono); font-size: 26px !important; letter-spacing: .55em; text-align: center; padding-left: .55em; padding-right: 64px; }
+.theme-pay .m-pin-input::placeholder { letter-spacing: .4em; color: #C7CBD3; }
+.theme-pay .m-pin-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px !important; padding: 0 10px; border-radius: 8px; color: var(--pay-trust); font-size: 13px; font-weight: 600; background: transparent; }
+.theme-pay .m-pin-ayuda { margin: 6px 2px 0; font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-pin-legacy { min-height: 32px !important; margin-top: 6px; padding: 0; background: none; border: 0; color: var(--pay-muted); font-size: 12px; text-decoration: underline; }

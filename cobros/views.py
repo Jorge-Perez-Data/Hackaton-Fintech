@@ -59,7 +59,6 @@ def _grupo_fecha(fecha, hoy) -> str:
     return f"{meses[fecha.month - 1].capitalize()} {fecha.year}"
 
 
-@login_required
 def _nombres_pagadores(partes) -> str:
     """Nombres reales de quienes pagan ("Ana, Beto y 2 más"), sin los genéricos."""
     nombres = [p.pagador_alias for p in partes if p.pagador_alias and not re.match(r"^(Persona|Cliente|Pagador)\b", p.pagador_alias, re.I)]
@@ -68,6 +67,7 @@ def _nombres_pagadores(partes) -> str:
     return ", ".join(nombres[:3]) + (f" y {len(nombres) - 3} más" if len(nombres) > 3 else "")
 
 
+@login_required
 def lista_cobros_view(request):
     from django.db.models import Count, Q
 

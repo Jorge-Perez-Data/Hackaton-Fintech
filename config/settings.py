@@ -20,7 +20,7 @@ from config.branding import (  # noqa: E402
     DEFAULT_CLIENTE_EMAIL,
     DEFAULT_PAGADOR_EMAIL,
     DEMO_USER_EMAIL,
-    DEMO_USER_PASSWORD,
+    DEMO_USER_PIN,
 )
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", f"django-insecure-{APP_SLUG}-dev-change-me")
@@ -61,6 +61,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "cuentas.middleware.CrearPinMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

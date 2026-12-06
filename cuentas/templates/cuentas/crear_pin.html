@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{% if obligatorio %}Crea tu PIN{% else %}Cambiar PIN{% endif %} — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head">
+  {% if obligatorio %}
+    <h1>Crea tu PIN</h1><p>Ahora entras a {{ APP_NAME }} con un PIN de 6 dígitos en vez de contraseña. Créalo una sola vez.</p>
+  {% else %}
+    <h1>Cambiar PIN</h1><p>Lo usas para entrar a la app.</p>
+  {% endif %}
+</div>
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  {% if not obligatorio %}
+    {% include "partials/pin_input.html" with nombre="pin_actual" id="pin_actual" etiqueta="PIN actual" autocomplete="current-password" %}
+  {% endif %}
+  {% include "partials/pin_input.html" with nombre="pin" id="pin" etiqueta="Nuevo PIN" autocomplete="new-password" ayuda="Evita fechas, tu RUT o secuencias como 123456." %}
+  {% include "partials/pin_input.html" with nombre="pin2" id="pin2" etiqueta="Repite el nuevo PIN" autocomplete="new-password" %}
+  <button type="submit" class="m-cta inline">{% if obligatorio %}Crear PIN y entrar{% else %}Guardar PIN{% endif %}</button>
+</form>
+{% if obligatorio %}
+<form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
+{% else %}
+<a href="{% url 'cuentas:alta_receptor' %}" class="m-btn link">Volver a mi perfil</a>
+{% endif %}
+{% endblock %}
