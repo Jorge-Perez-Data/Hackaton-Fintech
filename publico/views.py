@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,7 +24,7 @@ def pagar_por_token_view(request, token_publico: str):
 
     if request.method == "POST":
         alias = request.POST.get("pagador_alias", "Pagador").strip() or "Pagador"
-        email = request.POST.get("pagador_email", "pagador@altiro.cl").strip() or "pagador@altiro.cl"
+        email = request.POST.get("pagador_email", settings.DEFAULT_PAGADOR_EMAIL).strip() or settings.DEFAULT_PAGADOR_EMAIL
         item_ids = [int(x) for x in request.POST.getlist("item_ids") if x.isdigit()]
         incluir_propina = request.POST.get("incluir_propina_10") == "on"
         try:
@@ -56,7 +57,7 @@ def qr_fijo_receptor_view(request, alias: str):
             parte = iniciar_pago_publico(
                 solicitud=sol,
                 pagador_alias=request.POST.get("pagador_alias", "Cliente"),
-                pagador_email=request.POST.get("pagador_email", "cliente@altiro.cl"),
+                pagador_email=request.POST.get("pagador_email", settings.DEFAULT_CLIENTE_EMAIL),
             )
             return redirect(parte.payment_url)
         except (ValueError, DomainError) as exc:

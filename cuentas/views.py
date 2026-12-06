@@ -1,6 +1,7 @@
 import re
 import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -37,9 +38,9 @@ def sso_login_view(request, provider: str):
     if provider not in ("google", "apple"):
         return redirect("cuentas:login")
 
-    user = User.objects.filter(email="camila@altiro.cl").first()
+    user = User.objects.filter(email=settings.DEMO_USER_EMAIL).first()
     if not user:
-        email = f"demo.{provider}@altiro.cl"
+        email = f"demo.{provider}@{settings.APP_DOMAIN}"
         user, created = User.objects.get_or_create(
             username=email,
             defaults={"email": email, "first_name": f"Usuario {provider.title()}"},

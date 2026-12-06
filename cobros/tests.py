@@ -1,21 +1,22 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
 from cobros.providers.payku import PaykuAdapter, sanitize_provider_payload
 from cobros.utils import validate_chilean_rut
 
 
-class AlTiroDjangoFlowTests(TestCase):
+class AppDjangoFlowTests(TestCase):
     def setUp(self):
         self.client = Client()
         self.user = User.objects.create_user(
-            username="camila@altiro.cl",
-            email="camila@altiro.cl",
-            password="altiro2026",
+            username=settings.DEMO_USER_EMAIL,
+            email=settings.DEMO_USER_EMAIL,
+            password=settings.DEMO_USER_PASSWORD,
             first_name="Camila",
             last_name="Rojas",
         )
@@ -37,9 +38,9 @@ class AlTiroDjangoFlowTests(TestCase):
         self.assertFalse(validate_chilean_rut("18.456.789-0"))
 
     def test_login_django_auth_by_email_rut_and_phone(self):
-        for identifier in ("camila@altiro.cl", "18.456.789-K", "+56 9 8765 4321"):
+        for identifier in (settings.DEMO_USER_EMAIL, "18.456.789-K", "+56 9 8765 4321"):
             self.client.logout()
-            resp = self.client.post("/cuentas/login/", {"identifier": identifier, "password": "altiro2026"})
+            resp = self.client.post("/cuentas/login/", {"identifier": identifier, "password": settings.DEMO_USER_PASSWORD})
             self.assertEqual(resp.status_code, 302)
             self.assertEqual(resp.headers["Location"], "/cobros/")
 
@@ -141,3 +142,16 @@ class AlTiroDjangoFlowTests(TestCase):
         self.assertNotIn("rut", clean["payer"])
         self.assertNotIn("bank", clean["payer"])
         self.assertEqual(clean["payer"]["name"], "Ok")
+
+    @override_settings(APP_NAME="PagoNuevo", APP_INITIALS="PN", APP_TAGLINE="Pagos al instante")
+    def test_branding_centralizado_en_templates_y_manifest(self):
+        login_resp = self.client.get("/cuentas/login/")
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, "Inicia sesión en PagoNuevo")
+        self.assertContains(login_resp, ">PN<")
+
+        manifest_resp = self.client.get("/manifest.json")
+        self.assertEqual(manifest_resp.status_code, 200)
+        data = manifest_resp.json()
+        self.assertEqual(data["short_name"], "PagoNuevo")
+        self.assertEqual(data["name"], "PagoNuevo — Pagos al instante")

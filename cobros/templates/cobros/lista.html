@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% load clp %}
-{% block title %}Cobros — AlTiro{% endblock %}
+{% block title %}Cobros — {{ APP_NAME }}{% endblock %}
 {% block content %}
 <div class="rounded-3xl bg-[#0F172A] text-white p-5 space-y-3.5 shadow-md">
   <div class="flex items-center justify-between text-xs text-[#CBD5E1]">
-    <span>Cobrado en AlTiro</span>
+    <span>Cobrado en {{ APP_NAME }}</span>
     <span class="px-2 py-0.5 rounded-full bg-[#1E293B] text-[#93C5FD]">@{{ receptor.alias }}</span>
   </div>
   <div>

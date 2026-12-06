@@ -5,8 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1D4ED8" />
-  <link rel="manifest" href="{% static 'manifest.json' %}" />
-  <title>{% block title %}AlTiro — Cobros y Pagos{% endblock %}</title>
+  <link rel="manifest" href="{% url 'manifest' %}" />
+  <title>{% block title %}{{ APP_NAME }} — {{ APP_TAGLINE }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{% static 'css/app.css' %}" />
 </head>
@@ -15,11 +15,11 @@
     <!-- Top Header -->
     <header class="sticky top-0 z-20 px-4 py-3 bg-white border-b border-[#E5E7EB] flex items-center justify-between">
       <a href="{% if user.is_authenticated %}{% url 'cobros:lista' %}{% else %}{% url 'cuentas:login' %}{% endif %}" class="flex items-center gap-2.5">
-        <span class="w-8 h-8 rounded-xl bg-[#1D4ED8] text-white font-bold text-sm flex items-center justify-center">AT</span>
+        <span class="w-8 h-8 rounded-xl bg-[#1D4ED8] text-white font-bold text-sm flex items-center justify-center">{{ APP_INITIALS }}</span>
         <div>
-          <div class="text-sm font-semibold leading-tight text-[#0F172A]">AlTiro</div>
+          <div class="text-sm font-semibold leading-tight text-[#0F172A]">{{ APP_NAME }}</div>
           <div class="text-xs text-[#64748B] leading-tight">
-            {% if user.is_authenticated %}{{ user.first_name|default:user.username }}{% else %}Cobros sobre Payku{% endif %}
+            {% if user.is_authenticated %}{{ user.first_name|default:user.username }}{% else %}{{ APP_SUBTITLE }}{% endif %}
           </div>
         </div>
       </a>

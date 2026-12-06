@@ -7,7 +7,21 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-altiro-dev-change-me")
+from config.branding import (  # noqa: E402
+    APP_CODE_PREFIX,
+    APP_DOMAIN,
+    APP_INITIALS,
+    APP_NAME,
+    APP_SLUG,
+    APP_SUBTITLE,
+    APP_TAGLINE,
+    DEFAULT_CLIENTE_EMAIL,
+    DEFAULT_PAGADOR_EMAIL,
+    DEMO_USER_EMAIL,
+    DEMO_USER_PASSWORD,
+)
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", f"django-insecure-{APP_SLUG}-dev-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "true").lower() == "true"
 ALLOWED_HOSTS = [
     h.strip()
@@ -28,7 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    # Apps del proyecto AlTiro
+    # Apps del proyecto
     "cobros",
     "cuentas",
     "publico",
@@ -59,6 +73,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "config.context_processors.branding",
             ],
         },
     },
@@ -142,5 +157,5 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 
 # MCP
-MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", "altiro-mcp-dev-token")
+MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", f"{APP_SLUG}-mcp-dev-token")
 MAX_SINGLE_CHARGE_CLP = 5_000_000

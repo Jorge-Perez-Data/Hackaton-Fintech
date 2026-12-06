@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
@@ -13,11 +14,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         user, created = User.objects.get_or_create(
-            username="camila@altiro.cl",
-            defaults={"email": "camila@altiro.cl", "first_name": "Camila", "last_name": "Rojas"},
+            username=settings.DEMO_USER_EMAIL,
+            defaults={"email": settings.DEMO_USER_EMAIL, "first_name": "Camila", "last_name": "Rojas"},
         )
         if created:
-            user.set_password("altiro2026")
+            user.set_password(settings.DEMO_USER_PASSWORD)
             user.save()
 
         receptor, _ = Receptor.objects.get_or_create(
@@ -35,7 +36,7 @@ class Command(BaseCommand):
         )
 
         now = timezone.now()
-        code1 = "ALT-2026-8842"
+        code1 = f"{settings.APP_CODE_PREFIX}-2026-8842"
         if not SolicitudCobro.objects.filter(codigo=code1).exists():
             sol1 = SolicitudCobro.objects.create(
                 codigo=code1,
@@ -71,7 +72,7 @@ class Command(BaseCommand):
             ]:
                 ItemBoleta.objects.create(solicitud=sol1, parte=p, descripcion=desc, monto_clp=amt, estado=est)
 
-        code2 = "ALT-2026-8810"
+        code2 = f"{settings.APP_CODE_PREFIX}-2026-8810"
         if not SolicitudCobro.objects.filter(codigo=code2).exists():
             sol2 = SolicitudCobro.objects.create(
                 codigo=code2,
@@ -98,4 +99,8 @@ class Command(BaseCommand):
                 paid_at=now - timedelta(hours=2),
             )
 
-        self.stdout.write(self.style.SUCCESS("Seed demo listo: camila@altiro.cl / 18.456.789-K / +56 9 8765 4321 (clave: altiro2026)"))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Seed demo ({settings.APP_NAME}) listo: {settings.DEMO_USER_EMAIL} / 18.456.789-K / +56 9 8765 4321 (clave: {settings.DEMO_USER_PASSWORD})"
+            )
+        )

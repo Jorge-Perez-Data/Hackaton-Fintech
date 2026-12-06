@@ -78,7 +78,7 @@ def verify_public_token(token: str) -> bool:
 
 
 def generate_codigo() -> str:
-    return f"ALT-2026-{secrets.randbelow(9000) + 1000}"
+    return f"{settings.APP_CODE_PREFIX}-2026-{secrets.randbelow(9000) + 1000}"
 
 
 def make_qr_svg(url: str) -> str:

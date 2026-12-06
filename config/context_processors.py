@@ -1,0 +1,15 @@
+from django.conf import settings
+
+
+def branding(request):
+    """Expone el nombre y branding centralizado en todos los templates Django."""
+    return {
+        "APP_NAME": settings.APP_NAME,
+        "APP_INITIALS": settings.APP_INITIALS,
+        "APP_TAGLINE": settings.APP_TAGLINE,
+        "APP_SUBTITLE": settings.APP_SUBTITLE,
+        "APP_SLUG": settings.APP_SLUG,
+        "APP_DOMAIN": settings.APP_DOMAIN,
+        "DEMO_USER_EMAIL": settings.DEMO_USER_EMAIL,
+        "DEMO_USER_PASSWORD": settings.DEMO_USER_PASSWORD,
+    }

@@ -5,6 +5,10 @@ from django.utils import timezone
 from cobros.utils import BANCOS_CHILE, TIPOS_CUENTA
 
 
+def default_pagador_email() -> str:
+    return settings.DEFAULT_PAGADOR_EMAIL
+
+
 class Receptor(models.Model):
     """Perfil de quien cobra (y también puede pagar). Ligado a django.contrib.auth.User."""
 
@@ -105,7 +109,7 @@ class Parte(models.Model):
 
     solicitud = models.ForeignKey(SolicitudCobro, on_delete=models.CASCADE, related_name="partes")
     pagador_alias = models.CharField(max_length=120, default="Pagador")
-    pagador_email = models.EmailField(default="pagador@altiro.cl")
+    pagador_email = models.EmailField(default=default_pagador_email)
     monto_clp = models.BigIntegerField()
     estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="pendiente", db_index=True)
     provider_name = models.CharField(max_length=32, default="payku")

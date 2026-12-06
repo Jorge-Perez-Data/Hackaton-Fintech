@@ -88,7 +88,7 @@ def crear_solicitud_cobro(
                 Parte.objects.create(
                     solicitud=sol,
                     pagador_alias=f"Persona {idx + 1}",
-                    pagador_email=f"pagador{idx + 1}@altiro.cl",
+                    pagador_email=f"pagador{idx + 1}@{settings.APP_DOMAIN}",
                     monto_clp=base + (rem if idx == n - 1 else 0),
                     estado="pendiente",
                 )
@@ -96,7 +96,7 @@ def crear_solicitud_cobro(
             Parte.objects.create(
                 solicitud=sol,
                 pagador_alias="Cliente",
-                pagador_email="cliente@altiro.cl",
+                pagador_email=settings.DEFAULT_CLIENTE_EMAIL,
                 monto_clp=total,
                 estado="pendiente",
             )
@@ -138,7 +138,7 @@ def iniciar_pago_publico(
             parte = Parte.objects.create(
                 solicitud=solicitud,
                 pagador_alias=pagador_alias.strip() or "Pagador",
-                pagador_email=pagador_email.strip() or "pagador@altiro.cl",
+                pagador_email=pagador_email.strip() or settings.DEFAULT_PAGADOR_EMAIL,
                 monto_clp=amount,
                 estado="iniciada",
                 provider_name=provider.name,

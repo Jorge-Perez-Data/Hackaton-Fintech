@@ -10,9 +10,9 @@
 ```text
 altiro-payku/
 ├── manage.py
-├── config/          # settings.py, urls.py, wsgi.py
+├── config/          # branding.py (nombre único), context_processors.py, settings.py, urls.py, wsgi.py
 ├── templates/       # base.html móvil PWA
-├── static/          # css/app.css, manifest.json, sw.js
+├── static/          # css/app.css, sw.js (manifest.json se sirve dinámico desde /manifest.json)
 ├── cuentas/         # Login (correo/RUT/teléfono + Google/Apple), registro (django.contrib.auth), alta receptor (RUT, banco, cuenta, alias, teléfono)
 ├── cobros/          # Modelos compartidos (Receptor, SolicitudCobro, Parte, ItemBoleta, EventoPago), PaykuAdapter, crear cobro, QR + cuenta regresiva + sondeo 3s, lista/detalle, BI
 ├── publico/         # Vista pública pagador (/p/<token>), QR fijo (/u/<alias>), retorno Payku, webhook (/webhooks/payku/)
@@ -46,6 +46,9 @@ Abre `http://127.0.0.1:8000/cuentas/login/`
 - **Usuario demo:** `camila@altiro.cl` · `18.456.789-K` · `+56 9 8765 4321`
 - **Clave:** `altiro2026` (o botones **Continuar con Google / Apple**)
 - **Django Admin:** `http://127.0.0.1:8000/admin/`
+
+### Cambiar el nombre del proyecto en un solo lugar
+Toda la identidad de la app está centralizada en [`config/branding.py`](config/branding.py) (y sobreescribible vía `APP_NAME` en `.env`). Al cambiar `APP_NAME` ahí, se actualizan automáticamente todos los templates HTML, el monograma del header/login, `/manifest.json`, Django Admin, el prefijo de los códigos de cobro, los correos demo y el servidor MCP.
 
 ### Correr tests automatizados
 ```powershell

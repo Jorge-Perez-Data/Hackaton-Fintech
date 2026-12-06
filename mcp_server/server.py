@@ -1,22 +1,31 @@
 """
-Servidor MCP de AlTiro (Dueño exclusivo: Rol MCP).
+Servidor MCP del proyecto (Dueño exclusivo: Rol MCP).
 Se conecta a los endpoints JSON de Django (/cobros/api/mcp/...) y NUNCA toca
 tokens de Payku directamente. Escritura siempre en 2 pasos (proponer -> confirmar).
 """
 
 import os
 import sys
+from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
 from fastmcp import FastMCP
 from pydantic import Field
 
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+load_dotenv(_ROOT / ".env")
+
+from config.branding import APP_NAME, APP_SLUG, MCP_SERVER_NAME  # noqa: E402
+
 
 API_BASE = os.environ.get("MCP_API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-MCP_TOKEN = os.environ.get("MCP_API_TOKEN", "altiro-mcp-dev-token")
+MCP_TOKEN = os.environ.get("MCP_API_TOKEN", f"{APP_SLUG}-mcp-dev-token")
 MAX_AMOUNT_CLP = int(os.environ.get("MCP_MAX_AMOUNT_CLP", "500000"))
 
-mcp = FastMCP(name="altiro-mcp", stateless_http=True)
+mcp = FastMCP(name=MCP_SERVER_NAME, stateless_http=True)
 
 
 def _headers() -> dict[str, str]:
@@ -25,7 +34,7 @@ def _headers() -> dict[str, str]:
 
 @mcp.tool(annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True})
 async def listar_cobros(estado: str | None = Field(default=None, description="pendiente, parcial, pagada o propuesta")) -> dict:
-    """Lista los cobros registrados en AlTiro (solo lectura)."""
+    """Lista los cobros registrados en la aplicación (solo lectura)."""
     params = {"estado": estado} if estado else {}
     async with httpx.AsyncClient(timeout=15.0) as client:
         r = await client.get(f"{API_BASE}/cobros/api/mcp/cobros/", params=params, headers=_headers())
@@ -72,7 +81,7 @@ async def confirmar_cobro(
 if __name__ == "__main__":
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
     if transport == "stdio":
-        print("Iniciando AlTiro MCP Server por stdio...", file=sys.stderr)
+        print(f"Iniciando {APP_NAME} MCP Server por stdio...", file=sys.stderr)
         mcp.run(transport="stdio")
     else:
         mcp.run(transport="streamable-http", host="0.0.0.0", port=int(os.environ.get("MCP_PORT", "8002")), path="/mcp")
