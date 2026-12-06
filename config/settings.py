@@ -201,8 +201,9 @@ PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hora
 # a quienes aceptaron una versión anterior se les pide aceptar de nuevo al entrar.
 LEGAL_VERSION_TERMINOS = "2026-12-06"
 LEGAL_VERSION_PRIVACIDAD = "2026-12-06"
-LEGAL_RESPONSABLE = os.environ.get("LEGAL_RESPONSABLE", f"Equipo {APP_NAME}").strip()
-LEGAL_CORREO_PRIVACIDAD = os.environ.get("LEGAL_CORREO_PRIVACIDAD", f"privacidad@{APP_DOMAIN}").strip()
+# Valores genéricos para la hackatón (proyecto de demostración). En producción real: razón social y RUT del responsable.
+LEGAL_RESPONSABLE = os.environ.get("LEGAL_RESPONSABLE", "").strip() or f"Equipo {APP_NAME} · proyecto de demostración Hack Infra Futuro 2026"
+LEGAL_CORREO_PRIVACIDAD = os.environ.get("LEGAL_CORREO_PRIVACIDAD", "").strip() or f"privacidad@{APP_DOMAIN}"
 # En los tests se apaga por defecto para no exigir la aceptación en cada login; tiene tests propios
 EXIGIR_CONSENTIMIENTO = os.environ.get("EXIGIR_CONSENTIMIENTO", "false" if "test" in sys.argv[1:2] else "true").lower() == "true"
 
