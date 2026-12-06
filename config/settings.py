@@ -66,18 +66,23 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Base de datos: PostgreSQL si DATABASE_URL está definido, sino SQLite local
+# Base de datos: PostgreSQL/Supabase si DATABASE_URL está definido, sino SQLite local
 _db_url = os.environ.get("DATABASE_URL", "").strip()
 if _db_url.startswith(("postgres://", "postgresql://")):
     _u = urlparse(_db_url)
+    _db_options = {}
+    if "supabase.co" in (_u.hostname or "") or "supabase.com" in (_u.hostname or "") or "sslmode=require" in (_u.query or ""):
+        _db_options["sslmode"] = "require"
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": _u.path.lstrip("/"),
+            "NAME": _u.path.lstrip("/") or "postgres",
             "USER": _u.username or "",
             "PASSWORD": _u.password or "",
             "HOST": _u.hostname or "localhost",
             "PORT": str(_u.port or 5432),
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": _db_options,
         }
     }
 else:
@@ -115,6 +120,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # --- Configuración del proyecto ---
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET", "dev-qr-hmac-secret-change-me")
+
+# Supabase REST API (las credenciales viven exclusivamente en .env)
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "").strip()
 
 # Payku Sandbox (solo sandbox en hackathon)
 PAYKU_BASE_URL = os.environ.get("PAYKU_BASE_URL", "https://des.payku.cl/api").rstrip("/")

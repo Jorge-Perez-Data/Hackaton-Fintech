@@ -52,5 +52,14 @@ Abre `http://127.0.0.1:8000/cuentas/login/`
 python manage.py test -v 2
 ```
 
+### Conectar a Supabase (DB compartida del equipo)
+1. En tu `.env` local (nunca subir a Git) pega `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y —para que Django ORM cree y use las tablas directo en el PostgreSQL de Supabase— pega la URI de **Connect → Session Pooler** en `DATABASE_URL` (con `?sslmode=require`).
+2. Verifica la conexión y aplica migraciones:
+   ```powershell
+   python manage.py check_supabase
+   python manage.py migrate
+   python manage.py seed_demo
+   ```
+
 ### Probar Payku Sandbox real
 Pega tu `PAYKU_PUBLIC_TOKEN` en `.env` (manteniendo `PAYKU_BASE_URL=https://des.payku.cl/api`) y expón tu servidor con `cloudflared tunnel --url http://localhost:8000` actualizando `PUBLIC_BASE_URL` en `.env`. Mientras `PAYKU_PUBLIC_TOKEN` esté vacío, corre automáticamente el simulador local para que el equipo de Frontend no se bloquee.
