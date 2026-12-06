@@ -1,0 +1,10 @@
+{
+  "name": "AlTiro — Cobros y Pagos",
+  "short_name": "AlTiro",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#1D4ED8",
+  "lang": "es-CL",
+  "description": "Cobra con QR dinámico, divide boletas con IA y concilia sobre Payku sin tocar tus cartolas."
+}

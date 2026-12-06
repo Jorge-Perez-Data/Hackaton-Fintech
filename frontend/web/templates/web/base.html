@@ -1,0 +1,76 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1D4ED8" />
+  <link rel="manifest" href="{% static 'web/manifest.json' %}" />
+  <title>{% block title %}AlTiro — Cobros y Pagos{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[#F7F8FA] text-[#0F172A] antialiased min-h-screen">
+  <div class="max-w-md mx-auto min-h-screen bg-[#F7F8FA] flex flex-col shadow-sm">
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-20 px-4 py-3 bg-white border-b border-[#E5E7EB] flex items-center justify-between">
+      <a href="{% url 'home' %}" class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded-xl bg-[#1D4ED8] text-white font-bold text-sm flex items-center justify-center">AT</span>
+        <div>
+          <div class="text-sm font-semibold leading-tight">AlTiro</div>
+          <div class="text-xs text-[#64748B] leading-tight">
+            {% if user %}{{ user.nombre }}{% else %}Cobros sobre Payku{% endif %}
+          </div>
+        </div>
+      </a>
+      <div class="flex items-center gap-2">
+        {% if user and not hide_nav %}
+          <a href="{% url 'logout' %}" class="px-2.5 py-1 rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#475569] hover:text-[#0F172A]">Salir</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- Flash messages -->
+    {% if messages %}
+      <div class="px-4 pt-3 space-y-2">
+        {% for message in messages %}
+          <div class="rounded-xl px-3.5 py-2.5 text-xs font-medium {% if message.tags == 'error' %}bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]{% else %}bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Page Body -->
+    <main class="flex-1 px-4 py-4 pb-24 space-y-4">
+      {% block content %}{% endblock %}
+    </main>
+
+    <!-- Bottom Mobile Navigation -->
+    {% if not hide_nav %}
+      <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-[#E5E7EB] px-2 py-2 grid grid-cols-4 gap-1 text-xs z-20">
+        <a href="{% url 'home' %}" class="flex flex-col items-center py-1 rounded-lg font-medium {% if active_tab == 'home' %}text-[#1D4ED8]{% else %}text-[#64748B]{% endif %}">
+          <span>Inicio</span>
+        </a>
+        <a href="{% url 'create_charge' %}" class="flex flex-col items-center py-1 rounded-lg font-medium {% if active_tab == 'create' %}text-[#1D4ED8]{% else %}text-[#64748B]{% endif %}">
+          <span>Cobrar</span>
+        </a>
+        <a href="{% url 'scan_receipt' %}" class="flex flex-col items-center py-1 rounded-lg font-medium {% if active_tab == 'collect' %}text-[#1D4ED8]{% else %}text-[#64748B]{% endif %}">
+          <span>Boleta</span>
+        </a>
+        <a href="{% url 'insights' %}" class="flex flex-col items-center py-1 rounded-lg font-medium {% if active_tab == 'insights' %}text-[#1D4ED8]{% else %}text-[#64748B]{% endif %}">
+          <span>Mi plata</span>
+        </a>
+      </nav>
+    {% endif %}
+  </div>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("{% static 'web/sw.js' %}").catch(() => {});
+    }
+  </script>
+</body>
+</html>

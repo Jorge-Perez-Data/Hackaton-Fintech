@@ -1,0 +1,21 @@
+{% extends "web/base.html" %}
+{% load clp %}
+{% block title %}Resultado del pago — AlTiro{% endblock %}
+{% block content %}
+<div class="bg-white rounded-3xl border border-[#E5E7EB] p-6 text-center space-y-4 shadow-sm">
+  {% if parte and parte.estado == "pagada" %}
+    <div class="w-14 h-14 rounded-full bg-[#ECFDF5] text-[#059669] mx-auto flex items-center justify-center text-2xl font-bold">✓</div>
+    <h1 class="text-lg font-semibold text-[#0F172A]">Pago confirmado</h1>
+    <p class="text-xs text-[#475569]">Verificado contra Payku ({{ parte.medio_pago|default:"Payku" }}).</p>
+    <div class="text-2xl font-bold tabular-nums text-[#047857]">{{ parte.monto_clp|clp }}</div>
+  {% elif parte and parte.estado == "rechazada" %}
+    <div class="w-14 h-14 rounded-full bg-[#FEF2F2] text-[#B91C1C] mx-auto flex items-center justify-center text-2xl font-bold">✕</div>
+    <h1 class="text-lg font-semibold text-[#0F172A]">Pago rechazado</h1>
+    <p class="text-xs text-[#475569]">No se realizó ningún cargo y los ítems fueron liberados.</p>
+  {% else %}
+    <h1 class="text-lg font-semibold text-[#0F172A]">Verificando pago...</h1>
+    <p class="text-xs text-[#475569]">Esperando confirmación de Payku.</p>
+  {% endif %}
+  <a href="{% url 'home' %}" class="inline-block w-full py-3 rounded-2xl bg-[#0F172A] text-white text-xs font-semibold">Volver al inicio</a>
+</div>
+{% endblock %}

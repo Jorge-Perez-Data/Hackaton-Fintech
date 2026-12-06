@@ -1,0 +1,54 @@
+{% extends "web/base.html" %}
+{% load clp %}
+{% block title %}Inicio — AlTiro{% endblock %}
+{% block content %}
+<div class="rounded-3xl bg-[#0F172A] text-white p-5 space-y-4 shadow-md">
+  <div class="flex items-center justify-between text-xs text-[#CBD5E1]">
+    <span>Cobrado con AlTiro</span>
+    <span class="px-2 py-0.5 rounded-full bg-[#1E293B] text-[#93C5FD]">Payku Sandbox</span>
+  </div>
+  <div>
+    <div class="text-3xl font-bold tabular-nums">{{ bi.total_cobrado_clp|clp }}</div>
+    <div class="text-xs text-[#94A3B8] mt-1">{{ bi.cantidad_pagos }} pagos conciliados · pendiente {{ bi.total_pendiente_clp|clp }}</div>
+  </div>
+  <div class="grid grid-cols-2 gap-2">
+    <a href="{% url 'create_charge' %}" class="py-2.5 px-3 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold text-center">Nuevo cobro</a>
+    <a href="{% url 'scan_receipt' %}" class="py-2.5 px-3 rounded-xl bg-white/10 text-white text-xs font-semibold text-center">Escanear boleta</a>
+  </div>
+</div>
+
+{% if user.alias %}
+<div class="bg-white rounded-2xl border border-[#E5E7EB] p-3.5 flex items-center justify-between text-xs">
+  <div>
+    <div class="font-semibold text-[#0F172A]">Tu QR fijo personal</div>
+    <div class="text-[#64748B]">/u/{{ user.alias }}</div>
+  </div>
+  <a href="{% url 'fixed_qr' user.alias %}" class="px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] font-semibold">Abrir QR</a>
+</div>
+{% endif %}
+
+<section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2.5">
+  <div class="flex items-center justify-between text-xs">
+    <h2 class="font-semibold text-[#0F172A]">Cobros recientes</h2>
+    <a href="{% url 'insights' %}" class="text-[#1D4ED8] font-medium">Ver BI</a>
+  </div>
+  {% if cobros %}
+    <div class="divide-y divide-[#F1F5F9] text-xs">
+      {% for c in cobros %}
+        <a href="{% url 'charge_detail' c.id %}" class="py-2.5 flex items-center justify-between gap-2 hover:bg-[#F8FAFC] rounded-lg px-1">
+          <div class="min-w-0">
+            <div class="font-semibold text-[#0F172A] truncate">{{ c.concepto }}</div>
+            <div class="text-[#64748B]">{{ c.codigo }} · {{ c.modo }} · pagado {{ c.monto_pagado_clp|clp }}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-bold tabular-nums text-[#0F172A]">{{ c.monto_total_clp|clp }}</div>
+            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if c.estado == 'pagada' %}bg-[#ECFDF5] text-[#047857]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">{{ c.estado }}</span>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="text-xs text-[#64748B]">Aún no tienes cobros. Crea tu primer QR dinámico arriba.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+# Python / Virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment & Secrets (NEVER commit real tokens!)
+.env
+.env.local
+.env.*.local
+
+# Local dev databases
+*.sqlite3
+*.db
+
+# Django static collection
+frontend/staticfiles/
+frontend/media/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

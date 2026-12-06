@@ -1,0 +1,31 @@
+{% load clp %}
+<div class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
+  <div class="flex items-center justify-between text-xs">
+    <span class="font-semibold text-[#0F172A] tabular-nums">{{ cobro.monto_pagado_clp|clp }} pagados</span>
+    <span class="text-[#64748B] tabular-nums">Faltan {{ cobro.monto_pendiente_clp|clp }} · {{ cobro.estado }}</span>
+  </div>
+
+  {% if cobro.items %}
+    <div class="divide-y divide-[#F1F5F9] text-xs">
+      {% for it in cobro.items %}
+        <div class="py-1.5 flex items-center justify-between gap-2">
+          <span class="truncate">{{ it.descripcion }}</span>
+          <span class="px-2 py-0.5 rounded-full font-medium shrink-0 {% if it.estado == 'pagado' %}bg-[#ECFDF5] text-[#047857]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">
+            {% if it.estado == 'pagado' %}Pagado{% else %}{{ it.monto_clp|clp }}{% endif %}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="divide-y divide-[#F1F5F9] text-xs">
+      {% for p in cobro.partes %}
+        <div class="py-1.5 flex items-center justify-between gap-2">
+          <span>{{ p.pagador_alias }}</span>
+          <span class="px-2 py-0.5 rounded-full font-medium {% if p.estado == 'pagada' %}bg-[#ECFDF5] text-[#047857]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">
+            {{ p.estado }} · {{ p.monto_clp|clp }}
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
