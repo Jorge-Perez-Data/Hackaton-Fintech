@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% comment %}
   Layout móvil de las páginas públicas (sin login ni navegación).
-  Estructura: chip Sandbox → tarjeta única → CTA fijo al pie (block cta).
+  Estructura: logo → tarjeta única → CTA fijo al pie (block cta).
 {% endcomment %}
 {% block theme_color %}#F7F8FA{% endblock %}
 {% block body_class %}theme-pay{% endblock %}
 {% block shell %}
 <main class="m-shell">
-  {% if IS_SANDBOX %}<div class="m-top"><span class="chip-sandbox">Sandbox</span></div>{% endif %}
+  <div class="m-top m-brand"><span class="app-logo m-brand-ico">{% include "partials/logo.html" %}</span><span class="m-brand-name">{{ APP_NAME }}</span></div>
   {% if messages %}
     {% for message in messages %}<div class="alert {% if message.tags == 'error' %}alert-error{% endif %}" role="alert">{{ message }}</div>{% endfor %}
   {% endif %}

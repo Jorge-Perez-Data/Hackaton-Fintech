@@ -52,4 +52,4 @@ DEMO_USER_PASSWORD: str = os.environ.get("DEMO_USER_PASSWORD", "").strip() or f"
 
 # Logo: archivo dentro de static/ (ej. "brand/logo.svg"). Vacío = se muestran las iniciales.
 # Ver static/brand/LEEME.txt para cambiar logo e íconos de la app instalada.
-APP_LOGO: str = os.environ.get("APP_LOGO", "").strip()
+APP_LOGO: str = os.environ.get("APP_LOGO", "brand/logo-simbolo.png" if APP_NAME == "SD Pay" else "").strip()

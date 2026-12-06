@@ -33,7 +33,6 @@
           </div>
         </div>
       </a>
-      {% if IS_SANDBOX %}<span class="badge badge-sandbox ml-auto mr-2"><span class="dot"></span>Sandbox</span>{% endif %}
       {% if user.is_authenticated and not hide_nav %}
         <div class="flex items-center gap-1.5">
           <a href="{% url 'asistente:chat' %}" class="m-head-btn" aria-label="Asistente"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg>Asistente</a>

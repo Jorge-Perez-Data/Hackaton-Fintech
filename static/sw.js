@@ -2,7 +2,7 @@
 const OFFLINE_URL = "/offline/";
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open("sdpay-v1").then((c) => c.add(OFFLINE_URL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open("sdpay-v2").then((c) => c.add(OFFLINE_URL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 

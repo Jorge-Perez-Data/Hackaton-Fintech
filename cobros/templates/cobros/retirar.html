@@ -33,7 +33,7 @@
       <div class="m-row"><span>Total a depositar</span><span><b>{{ saldo.por_retirar_clp|clp }}</b></span></div>
       <div class="m-row"><span>Cuenta</span><span>{{ cuenta }}</span></div>
     </div>
-    <p class="m-note" style="padding:10px 14px;text-align:left">Payku deposita desde su wallet (sandbox). Una vez enviado no se puede deshacer desde SD Pay; si el banco lo rechaza, el saldo vuelve a quedar disponible.</p>
+    <p class="m-note" style="padding:10px 14px;text-align:left">Payku deposita desde su wallet. Una vez enviado no se puede deshacer desde SD Pay; si el banco lo rechaza, el saldo vuelve a quedar disponible.</p>
   </section>
   <form method="post">
     {% csrf_token %}
