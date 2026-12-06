@@ -1,0 +1,10 @@
+{% autoescape off %}Pagaste {{ monto }} a @{{ receptor }}
+
+Concepto: {{ concepto }}
+Medio de pago: {{ medio }}
+{% if fecha %}Fecha: {{ fecha|date:"d-m-Y H:i" }}
+{% endif %}
+Tu comprobante: {{ url_comprobante }}
+
+— {{ APP_NAME }}. Pago confirmado por Payku. {{ APP_NAME }} no ve los datos de tu tarjeta ni de tu banco.
+{% endautoescape %}

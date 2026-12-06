@@ -1,0 +1,11 @@
+{% extends "cobros/correo/_base.html" %}
+{% block cuerpo %}
+<div style="font-size:14px;color:#6B7280">Pagaste a @{{ receptor }}</div>
+<div style="font-size:32px;font-weight:700;margin:4px 0 12px;font-family:'Courier New',monospace">{{ monto }}</div>
+<table role="presentation" width="100%" style="font-size:14px;border-collapse:collapse">
+  <tr><td style="padding:6px 0;color:#6B7280">Concepto</td><td align="right">{{ concepto }}</td></tr>
+  <tr><td style="padding:6px 0;color:#6B7280">Medio de pago</td><td align="right">{{ medio }}</td></tr>
+  {% if fecha %}<tr><td style="padding:6px 0;color:#6B7280">Fecha</td><td align="right">{{ fecha|date:"d-m-Y H:i" }}</td></tr>{% endif %}
+</table>
+<a href="{{ url_comprobante }}" style="display:block;margin-top:18px;background:#C81D77;color:#fff;text-decoration:none;text-align:center;padding:14px;border-radius:10px;font-weight:700">Ver comprobante</a>
+{% endblock %}

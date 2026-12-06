@@ -1,0 +1,9 @@
+{% autoescape off %}Te pagaron {{ monto }}
+
+{{ quien }} pagó «{{ concepto }}» con {{ medio }}.
+{% if completo %}El cobro está pagado completo: {{ total }}.{% else %}Van {{ pagado }} de {{ total }}. Faltan {{ faltan }} por pagar.{% endif %}
+
+Ver el cobro: {{ url_cobro }}
+
+— {{ APP_NAME }}. Pago confirmado por Payku.
+{% endautoescape %}

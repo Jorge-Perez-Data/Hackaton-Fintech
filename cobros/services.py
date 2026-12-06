@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from cobros.models import Contacto, EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
 from cobros.providers.base import PaymentProvider, PaymentProviderError
-from cobros.push import avisar_pago
+from cobros.eventos import emitir_pago_confirmado
 from cobros.providers.payku import get_payment_provider
 from cobros.supabase_sync import (
     registrar_auditoria,
@@ -305,7 +305,7 @@ def verificar_y_aplicar_estado_parte(
             locked.paid_at = timezone.now()
             locked.save(update_fields=["estado", "medio_pago", "paid_at"])
             ItemBoleta.objects.filter(parte=locked).update(estado="pagado")
-            avisar_pago(locked)  # sale cuando se confirma la transacción
+            emitir_pago_confirmado(locked.id)  # push + correo, cuando se confirma la transacción
         elif reported in ("failed", "rejected"):
             locked.estado = "rechazada"
             locked.save(update_fields=["estado"])
