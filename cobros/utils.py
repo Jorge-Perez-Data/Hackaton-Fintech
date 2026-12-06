@@ -111,3 +111,22 @@ def whatsapp_link(texto: str, telefono: str = "") -> str:
 
     digitos = re.sub(r"[^0-9]", "", telefono or "")
     return f"https://wa.me/{digitos}?text={quote(texto)}"
+
+
+# --- Comprobante: enlace firmado (no se puede adivinar cambiando un número) ---
+def comprobante_token(parte_id: int) -> str:
+    from django.core import signing
+    return signing.dumps(int(parte_id), salt="sdpay.comprobante", compress=True)
+
+
+def leer_comprobante_token(token: str) -> int | None:
+    from django.core import signing
+    try:
+        return int(signing.loads(token, salt="sdpay.comprobante", max_age=60 * 60 * 24 * 365))
+    except (signing.BadSignature, TypeError, ValueError):
+        return None
+
+
+def comprobante_url(parte_id: int) -> str:
+    from django.conf import settings
+    return f"{settings.PUBLIC_BASE_URL}/c/{comprobante_token(parte_id)}/"

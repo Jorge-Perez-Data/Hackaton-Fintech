@@ -14,5 +14,6 @@ def branding(request):
         "DEMO_USER_EMAIL": settings.DEMO_USER_EMAIL if settings.DEBUG else "",
         "DEMO_USER_PASSWORD": settings.DEMO_USER_PASSWORD if settings.DEBUG else "",
         # Indicador "Sandbox" visible mientras apuntemos al ambiente de pruebas de Payku
+        "VAPID_PUBLIC_KEY": settings.VAPID_PUBLIC_KEY,
         "IS_SANDBOX": "des.payku.cl" in settings.PAYKU_BASE_URL or not settings.PAYKU_PUBLIC_TOKEN,
     }

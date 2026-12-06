@@ -178,6 +178,24 @@ PAYKU_ALLOW_SANDBOX_SIMULATOR = os.environ.get("PAYKU_ALLOW_SANDBOX_SIMULATOR", 
 PAYKU_MODE = os.environ.get("PAYKU_MODE", "standard").strip().lower()
 PAYKU_DEFAULT_PAYMENT = int(os.environ.get("PAYKU_DEFAULT_PAYMENT", "99"))
 
+# Correo (recuperar contraseña). Sin EMAIL_HOST, los correos se escriben en la consola del servidor.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"{APP_NAME} <no-responder@{APP_DOMAIN}>")
+PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hora
+
+# Notificaciones push (Web Push). Sin claves, el botón de avisos no aparece.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_CONTACT = os.environ.get("VAPID_CONTACT", f"mailto:soporte@{APP_DOMAIN}").strip()
+
 # OCR: microservicio externo (repo de Javier). SD Pay solo lo consume.
 OCR_API_URL = os.environ.get("OCR_API_URL", "").strip().rstrip("/")
 OCR_API_TOKEN = os.environ.get("OCR_API_TOKEN", "").strip()

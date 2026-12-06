@@ -293,3 +293,16 @@ class PayoutParte(models.Model):
 
     payout = models.ForeignKey(Payout, on_delete=models.CASCADE, related_name="partes")
     parte = models.OneToOneField(Parte, on_delete=models.CASCADE, related_name="payout_link")
+
+
+class PushSuscripcion(models.Model):
+    """Dispositivo que pidió avisos cuando le pagan al receptor (Web Push). No guarda datos de pago."""
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="push_suscripciones")
+    endpoint = models.URLField(max_length=600, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"Push de {self.user_id} ({self.endpoint[:40]}…)"

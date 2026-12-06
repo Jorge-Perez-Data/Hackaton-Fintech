@@ -40,6 +40,16 @@
   </div>
 </section>
 
+{% if recordatorio %}
+<section class="m-card m-remind">
+  <div style="min-width:0">
+    <div class="t">Faltan {{ recordatorio.cuantos }} por pagar</div>
+    <div class="s">{{ recordatorio.monto|clp }} pendientes</div>
+  </div>
+  <a href="{{ recordatorio.whatsapp }}" target="_blank" rel="noopener" class="m-btn m-remind-btn">{% include "pay/components/wa_icon.html" %}Recordar al grupo</a>
+</section>
+{% endif %}
+
 {% if links_personas %}
 <section class="m-card">
   <div class="m-section-title">Envíale a cada uno su parte</div>
@@ -80,6 +90,7 @@
   {% csrf_token %}
   <button type="submit" class="m-btn">Re-consultar estado en Payku</button>
 </form>
+{% if editable %}<a href="{% url 'cobros:editar' cobro.id %}" class="m-btn">Editar cobro</a>{% endif %}
 {% if cobro.estado == "pendiente" or cobro.estado == "propuesta" %}
 <form method="post" action="{% url 'cobros:cancelar' cobro.id %}" onsubmit="return confirm('¿Cancelar este cobro? El link y el QR dejarán de aceptar pagos. No se puede deshacer.');">
   {% csrf_token %}

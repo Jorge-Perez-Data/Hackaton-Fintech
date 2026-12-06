@@ -6,7 +6,9 @@
   <div class="m-hero">
     <div class="m-label-sm">Total cobrado</div>
     <div class="m-amount" style="margin-top:10px">{{ total_cobrado|clp }} <span class="cur">CLP</span></div>
-    <div class="m-concept" style="font-size:14px">{{ pendientes_count }} cobro{{ pendientes_count|pluralize }} abierto{{ pendientes_count|pluralize }}</div>
+    <div class="m-concept" style="font-size:14px">
+      {% if por_cobrar %}{{ por_cobrar|clp }} por cobrar en {{ pendientes_count }} cobro{{ pendientes_count|pluralize }}{% else %}Nada pendiente por cobrar{% endif %}
+    </div>
   </div>
   <div class="m-actions" style="padding:0 14px 14px">
     <a href="{% url 'cobros:crear' %}" class="m-btn primary">Nuevo cobro</a>
@@ -18,33 +20,60 @@
   <a href="{% url 'cuentas:alta_receptor' %}" class="m-alert"><strong>Completa tu alta</strong> (RUT, banco y cuenta) para subir tu tope y activar tu QR fijo.</a>
 {% endif %}
 
-<form method="get" class="m-search-1" role="search">
+<form method="get" class="m-search-1" role="search" id="buscar">
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-  <input type="search" name="q" value="{{ query }}" placeholder="Buscar por asunto" enterkeyhint="search" class="m-input" aria-label="Buscar por asunto" />
-  {% if estado_filtro %}<input type="hidden" name="estado" value="{{ estado_filtro }}" />{% endif %}
+  <input type="search" name="q" value="{{ query }}" placeholder="Buscar por asunto, persona o código" enterkeyhint="search" autocomplete="off" class="m-input" aria-label="Buscar cobros" />
+  <input type="hidden" name="f" value="{{ filtro }}" />
+  {% if query %}<a href="?f={{ filtro }}" class="m-search-clear" aria-label="Borrar búsqueda">×</a>{% endif %}
 </form>
 
-<nav class="m-chips" aria-label="Filtrar por estado">
-  <a href="{% url 'cobros:lista' %}" class="{% if not estado_filtro %}on{% endif %}">Todos</a>
-  <a href="?estado=pendiente" class="{% if estado_filtro == 'pendiente' %}on{% endif %}">Pendientes</a>
-  <a href="?estado=parcial" class="{% if estado_filtro == 'parcial' %}on{% endif %}">Parciales</a>
-  <a href="?estado=pagada" class="{% if estado_filtro == 'pagada' %}on{% endif %}">Pagados</a>
-  <a href="?estado=vencida" class="{% if estado_filtro == 'vencida' %}on{% endif %}">Vencidos</a>
+<nav class="m-seg-f" aria-label="Filtrar cobros">
+  {% for f in filtros %}
+    <a href="?f={{ f.clave }}{% if query %}&q={{ query|urlencode }}{% endif %}" class="{% if f.on %}on{% endif %}" {% if f.on %}aria-current="true"{% endif %}>
+      {{ f.nombre }}<span class="n">{{ f.n }}</span>
+    </a>
+  {% endfor %}
 </nav>
 
-<section class="m-card m-list">
-  {% for c in cobros %}
-    <a href="{% url 'cobros:detalle' c.id %}" class="m-li">
-      <div style="min-width:0">
-        <div class="t">{{ c.concepto }}</div>
-        <div class="s">{{ c.codigo }} · {{ c.get_modo_display }}</div>
-      </div>
-      <div class="v">{{ c.monto_total_clp|clp }}<br>
-        <span class="m-pill {% if c.estado == 'pagada' %}ok{% elif c.estado == 'vencida' %}bad{% elif c.estado == 'cancelada' %}off{% else %}wait{% endif %}">{{ c.estado }}</span>
-      </div>
-    </a>
-  {% empty %}
-    <div class="m-note" style="padding:28px 16px">No hay cobros con este filtro.</div>
-  {% endfor %}
-</section>
+{% for g in grupos %}
+  <div class="m-group-title">{{ g.titulo }}</div>
+  <section class="m-card m-list">
+    {% for it in g.cobros %}
+      <a href="{% url 'cobros:detalle' it.c.id %}" class="m-li m-cobro">
+        <div style="min-width:0;flex:1">
+          <div class="t">{{ it.c.concepto }}</div>
+          <div class="s">
+            {% if it.personas %}{{ it.personas }} persona{{ it.personas|pluralize }} · {% endif %}{{ it.c.created_at|date:"H:i" }} · {{ it.c.codigo }}
+          </div>
+          {% if it.abierto and it.pagado %}
+            <div class="m-progress" aria-label="Pagado {{ it.avance }}%"><span style="width:{{ it.avance }}%"></span></div>
+          {% endif %}
+        </div>
+        <div class="v">
+          {{ it.c.monto_total_clp|clp }}
+          {% if it.abierto and it.pagado %}<div class="s" style="text-align:right">{{ it.pagado|clp }} pagado</div>{% endif %}
+          <span class="m-pill {{ it.tono }}">{{ it.estado }}</span>
+        </div>
+      </a>
+    {% endfor %}
+  </section>
+{% empty %}
+  <section class="m-card">
+    <div class="m-note" style="padding:28px 16px">
+      {% if query %}No encontramos cobros con «{{ query }}».{% elif filtro == "abiertos" %}No tienes cobros por cobrar 🎉{% elif filtro == "todos" %}Aún no tienes cobros. Crea el primero con <b>+ Cobrar</b>.{% else %}No hay cobros en este grupo.{% endif %}
+    </div>
+  </section>
+{% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Busca solo al dejar de escribir (sin apretar Enter)
+  (function () {
+    const form = document.getElementById("buscar"), input = form.querySelector("input[name=q]");
+    let t;
+    input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => form.submit(), 450); });
+    if (input.value) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  })();
+</script>
 {% endblock %}

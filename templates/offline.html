@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Sin conexión — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head" style="text-align:center;padding-top:48px">
+  <h1>Sin conexión</h1>
+  <p>Revisa tu internet y vuelve a intentar. Tus cobros y pagos están a salvo.</p>
+</div>
+<button type="button" class="m-cta inline" onclick="location.reload()">Reintentar</button>
+{% endblock %}
