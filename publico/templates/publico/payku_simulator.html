@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}Simulador Payku Sandbox — AlTiro{% endblock %}
+{% block content %}
+<div class="bg-white rounded-3xl border border-[#E5E7EB] p-5 space-y-4 shadow-sm">
+  <div>
+    <div class="text-xs font-medium text-[#1D4ED8]">Simulador local Payku (sin PAYKU_PUBLIC_TOKEN en .env)</div>
+    <h1 class="text-base font-semibold text-[#0F172A]">Orden {{ order }}</h1>
+    <div class="text-2xl font-bold tabular-nums mt-1">{{ amount|clp }}</div>
+  </div>
+  <form method="post" class="space-y-2.5">
+    {% csrf_token %}
+    <button name="outcome" value="success" class="w-full py-3 rounded-xl bg-[#059669] text-white text-sm font-semibold">Aprobar pago (Visa 4051)</button>
+    <button name="outcome" value="failed" class="w-full py-3 rounded-xl bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] text-sm font-semibold">Rechazar pago (MC 5186)</button>
+  </form>
+</div>
+{% endblock %}

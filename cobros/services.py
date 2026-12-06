@@ -1,0 +1,252 @@
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from cobros.models import EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
+from cobros.providers.base import PaymentProvider, PaymentProviderError
+from cobros.providers.payku import get_payment_provider
+from cobros.utils import generate_codigo, generate_public_token
+
+
+class DomainError(Exception):
+    pass
+
+
+def crear_solicitud_cobro(
+    *,
+    receptor: Receptor,
+    concepto: str,
+    modo: str = "single",
+    monto_total_clp: int | None = None,
+    categoria: str = "general",
+    incluir_propina_10: bool = False,
+    cantidad_pagadores: int = 1,
+    items: list[dict] | None = None,
+    minutos_vencimiento: int = 30,
+    estado_inicial: str = "pendiente",
+    idempotency_key: str | None = None,
+) -> SolicitudCobro:
+    if idempotency_key:
+        existing = SolicitudCobro.objects.filter(idempotency_key=idempotency_key).first()
+        if existing:
+            return existing
+
+    if modo == "receipt":
+        if not items:
+            raise DomainError("El modo boleta requiere al menos un ítem.")
+        subtotal = sum(int(i["monto_clp"]) for i in items)
+    else:
+        if not monto_total_clp or int(monto_total_clp) < 500:
+            raise DomainError("El monto debe ser un entero mayor o igual a $500 CLP.")
+        subtotal = int(monto_total_clp)
+
+    propina = round(subtotal * 0.10) if incluir_propina_10 else 0
+    total = subtotal + propina
+
+    max_allowed = min(settings.MAX_SINGLE_CHARGE_CLP, receptor.limite_monto_clp)
+    if total > max_allowed:
+        raise DomainError(
+            f"Bloqueado por límite antifraude: ${total:,} supera el tope actual de tu cuenta (${max_allowed:,} CLP).".replace(",", ".")
+        )
+
+    codigo = generate_codigo()
+    token_publico = generate_public_token(codigo)
+    vence_en = timezone.now() + timedelta(minutes=max(5, int(minutos_vencimiento)))
+
+    with transaction.atomic():
+        sol = SolicitudCobro.objects.create(
+            codigo=codigo,
+            receptor=receptor,
+            modo=modo,
+            concepto=concepto.strip()[:200],
+            categoria=(categoria or "general").strip()[:64],
+            subtotal_clp=subtotal,
+            propina_clp=propina,
+            monto_total_clp=total,
+            estado=estado_inicial,
+            token_publico=token_publico,
+            idempotency_key=idempotency_key or None,
+            vence_en=vence_en,
+        )
+
+        if modo == "receipt":
+            for it in items or []:
+                ItemBoleta.objects.create(
+                    solicitud=sol,
+                    descripcion=str(it["descripcion"]).strip()[:200],
+                    monto_clp=int(it["monto_clp"]),
+                    estado="disponible",
+                )
+        elif modo == "equal":
+            n = max(2, int(cantidad_pagadores))
+            base = total // n
+            rem = total - (base * n)
+            for idx in range(n):
+                Parte.objects.create(
+                    solicitud=sol,
+                    pagador_alias=f"Persona {idx + 1}",
+                    pagador_email=f"pagador{idx + 1}@altiro.cl",
+                    monto_clp=base + (rem if idx == n - 1 else 0),
+                    estado="pendiente",
+                )
+        else:
+            Parte.objects.create(
+                solicitud=sol,
+                pagador_alias="Cliente",
+                pagador_email="cliente@altiro.cl",
+                monto_clp=total,
+                estado="pendiente",
+            )
+
+    return sol
+
+
+def iniciar_pago_publico(
+    *,
+    solicitud: SolicitudCobro,
+    pagador_alias: str,
+    pagador_email: str,
+    item_ids: list[int] | None = None,
+    incluir_propina_10: bool = False,
+    provider: PaymentProvider | None = None,
+) -> Parte:
+    provider = provider or get_payment_provider()
+
+    if solicitud.estado in ("cancelada", "vencida", "pagada", "reembolsada"):
+        raise DomainError(f"Este cobro ya no acepta pagos (estado: {solicitud.estado}).")
+    if solicitud.estado == "propuesta":
+        raise DomainError("Este cobro aún espera confirmación del receptor.")
+
+    locked_items: list[ItemBoleta] = []
+    with transaction.atomic():
+        if solicitud.modo == "receipt":
+            if not item_ids:
+                raise DomainError("Selecciona al menos un ítem de la boleta.")
+            locked_items = list(
+                ItemBoleta.objects.select_for_update().filter(solicitud=solicitud, id__in=item_ids)
+            )
+            if len(locked_items) != len(set(item_ids)):
+                raise DomainError("Ítem inválido para esta boleta.")
+            busy = [i.descripcion for i in locked_items if i.estado != "disponible"]
+            if busy:
+                raise DomainError(f"Ítems ya reservados o pagados: {', '.join(busy)}")
+            sub = sum(i.monto_clp for i in locked_items)
+            amount = sub + (round(sub * 0.10) if incluir_propina_10 else 0)
+            parte = Parte.objects.create(
+                solicitud=solicitud,
+                pagador_alias=pagador_alias.strip() or "Pagador",
+                pagador_email=pagador_email.strip() or "pagador@altiro.cl",
+                monto_clp=amount,
+                estado="iniciada",
+                provider_name=provider.name,
+            )
+            for it in locked_items:
+                it.estado = "reservado"
+                it.parte = parte
+                it.save(update_fields=["estado", "parte"])
+        else:
+            parte = (
+                Parte.objects.select_for_update()
+                .filter(solicitud=solicitud, estado__in=["pendiente", "rechazada"])
+                .first()
+            )
+            if not parte:
+                raise DomainError("No quedan partes pendientes en este cobro.")
+            parte.pagador_alias = pagador_alias.strip() or parte.pagador_alias
+            parte.pagador_email = pagador_email.strip() or parte.pagador_email
+            parte.estado = "iniciada"
+            parte.save(update_fields=["pagador_alias", "pagador_email", "estado"])
+
+        order_code = f"{solicitud.codigo}-P{parte.id}-{secrets.token_hex(2).upper()}"
+        parte.provider_order = order_code
+        parte.save(update_fields=["provider_order"])
+
+    urlreturn = f"{settings.PUBLIC_BASE_URL}/pago/retorno/?parte_id={parte.id}"
+    urlnotify = f"{settings.PUBLIC_BASE_URL}/webhooks/payku/"
+
+    try:
+        res = provider.crear_cobro(
+            order=order_code,
+            order_ext=solicitud.codigo,
+            email=parte.pagador_email,
+            subject=f"{solicitud.concepto} ({parte.pagador_alias})",
+            amount_clp=int(parte.monto_clp),
+            urlreturn=urlreturn,
+            urlnotify=urlnotify,
+            vence_en=solicitud.vence_en,
+            marketplace_token=solicitud.receptor.payku_marketplace_token or None,
+        )
+    except PaymentProviderError as exc:
+        with transaction.atomic():
+            ItemBoleta.objects.filter(parte=parte).update(estado="disponible", parte=None)
+            parte.estado = "rechazada"
+            parte.save(update_fields=["estado"])
+        raise DomainError(str(exc)) from exc
+
+    parte.provider_tx_id = res.provider_tx_id
+    parte.payment_url = res.payment_url
+    parte.save(update_fields=["provider_tx_id", "payment_url"])
+    return parte
+
+
+def verificar_y_aplicar_estado_parte(
+    parte: Parte,
+    *,
+    origen: str,
+    event_key: str | None = None,
+    provider: PaymentProvider | None = None,
+) -> Parte:
+    """Re-consulta al proveedor y aplica el cambio de estado de manera idempotente y atómica."""
+    provider = provider or get_payment_provider()
+    if event_key and EventoPago.objects.filter(provider_event_key=event_key).exists():
+        return parte
+    if not parte.provider_tx_id:
+        return parte
+
+    status_res = provider.consultar_estado(parte.provider_tx_id)
+    reported = status_res.status.lower()
+
+    with transaction.atomic():
+        locked = Parte.objects.select_for_update().get(pk=parte.pk)
+        if locked.estado == "pagada":
+            return locked
+
+        EventoPago.objects.create(
+            parte=locked,
+            origen=origen,
+            provider_event_key=event_key,
+            estado_reportado=reported,
+            payload_sanitizado=status_res.raw_sanitized or {},
+        )
+
+        if reported == "success":
+            if status_res.amount_clp is not None and status_res.amount_clp != locked.monto_clp:
+                raise DomainError("Discrepancia de monto entre Payku y el registro interno.")
+            locked.estado = "pagada"
+            locked.medio_pago = status_res.payment_method or "payku"
+            locked.paid_at = timezone.now()
+            locked.save(update_fields=["estado", "medio_pago", "paid_at"])
+            ItemBoleta.objects.filter(parte=locked).update(estado="pagado")
+        elif reported in ("failed", "rejected"):
+            locked.estado = "rechazada"
+            locked.save(update_fields=["estado"])
+            ItemBoleta.objects.filter(parte=locked).update(estado="disponible", parte=None)
+
+        sol = SolicitudCobro.objects.select_for_update().get(pk=locked.solicitud_id)
+        if sol.modo == "receipt":
+            items = list(sol.items.all())
+            if items and all(i.estado == "pagado" for i in items):
+                sol.estado = "pagada"
+            elif any(i.estado == "pagado" for i in items):
+                sol.estado = "parcial"
+        else:
+            paid_sum = sum(p.monto_clp for p in sol.partes.all() if p.estado == "pagada")
+            if paid_sum >= sol.monto_total_clp and paid_sum > 0:
+                sol.estado = "pagada"
+            elif paid_sum > 0:
+                sol.estado = "parcial"
+        sol.save(update_fields=["estado"])
+        return locked

@@ -1,92 +1,56 @@
-# AlTiro — Facilitador de Cobros y Pagos P2P/Pyme sobre Payku
+# AlTiro — Cobros con QR y Pagos P2P/Pyme (Django 100% + Payku)
 
-> Monorepo base para **Hack Infra Futuro 2026 — Track 03 Fintech y Dinero (Payku)**.
-> **Payku mueve el dinero.** AlTiro es la capa web móvil (PWA) para cobrar con QR dinámico / NFC, dividir boletas con IA y entender tus cobros propios sin tocar cuentas ni cartolas.
+> Proyecto base 100% **Django** para **Hack Infra Futuro 2026 — Track Fintech / Plata (Payku)**.
+> Payku mueve el dinero; AlTiro orquesta el alta del receptor, cobros con QR dinámico (`/p/<token>`), boletas con IA, conciliación por webhook y MCP.
 
 ---
 
-## Arquitectura del Monorepo (cero conflictos entre roles)
+## Estructura del Proyecto (4 apps Django + MCP)
 
 ```text
 altiro-payku/
-├── backend/       # [Rol A + Rol B] FastAPI: DB Postgres, PaykuAdapter, Webhooks, Visión IA, BI
-├── frontend/      # [Rol C — Equipo Frontend] Django Mobile PWA (Templates + Tailwind + HTMX)
-├── mcp_server/    # [Rol B] Servidor FastMCP conectado a FastAPI (lectura + 2 pasos con guardrails)
-├── docs/          # [Rol D] Contexto v2, minuta y guion de pitch
-├── AGENTS.md      # Reglas para Antigravity
-└── CLAUDE.md      # Reglas para Claude Code
+├── manage.py
+├── config/          # settings.py, urls.py, wsgi.py
+├── templates/       # base.html móvil PWA
+├── static/          # css/app.css, manifest.json, sw.js
+├── cuentas/         # Login (correo/RUT/teléfono + Google/Apple), registro (django.contrib.auth), alta receptor (RUT, banco, cuenta, alias, teléfono)
+├── cobros/          # Modelos compartidos (Receptor, SolicitudCobro, Parte, ItemBoleta, EventoPago), PaykuAdapter, crear cobro, QR + cuenta regresiva + sondeo 3s, lista/detalle, BI
+├── publico/         # Vista pública pagador (/p/<token>), QR fijo (/u/<alias>), retorno Payku, webhook (/webhooks/payku/)
+├── boletas/         # [Rol OCR] Escaneo de boletas con IA + validación suma + propina 10% + anti prompt injection
+├── mcp_server/      # [Rol MCP] FastMCP conectado a /cobros/api/mcp/...
+└── docs/            # Guía oficial de Payku + documentos v1 y v2 del equipo
 ```
-
-### Reparto de carpetas por rol (cero colisiones en Git)
-| Rol | Dueño exclusivo de | Qué construye sobre esta base |
-| :--- | :--- | :--- |
-| **Backend & Payku** | `backend/app/providers/`, `backend/app/models/`, `backend/app/services/`, `backend/app/api/v1/{auth,cobros,publico,webhooks,bi}.py` | Probar `PAYKU_PUBLIC_TOKEN` real en `des.payku.cl`, confirmar Marketplace (`maclient`/`maaffiliation`) / PayOut y webhooks HTTPS. |
-| **OCR / Visión Boletas** | `backend/app/ai/receipt_parser.py`, `backend/app/api/v1/boletas.py` | Conectar Claude/Gemini Visión real, afinar extracción de boletas chilenas (subtotal + propina 10%) y defensa contra *prompt injection*. |
-| **MCP & Agente** | `mcp_server/`, `backend/app/ai/chat_charge_parser.py`, `backend/app/api/v1/agente.py` | Pulir tools en `mcp_server/server.py` (lectura + 2 pasos `proponer`→`confirmar`), guardrails y parser de cobros por chat. |
-| **Frontend (Django PWA)** | `frontend/` | Pulir pantallas móviles, Login (correo/RUT/teléfono + Google/Apple), cámara de boletas, QR/NFC y vistas HTMX sobre `api_client.py`. |
-| **Pitch & QA** | `docs/` | Probar flujo completo en Android + iPhone, video de respaldo y pitch de 3–5 min. |
 
 ---
 
-## Arranque local rápido (sin Docker — 2 terminales)
+## Arranque local en 1 minuto
 
-### 1. Configurar entorno
-```bash
-cp .env.example .env
-# (Opcional) Pon tu PAYKU_PUBLIC_TOKEN en .env.
-# Si queda vacío, corre en modo simulador sandbox para desarrollar el frontend sin bloqueos.
-```
+```powershell
+# 1. Crear .env desde plantilla
+Copy-Item .env.example .env
 
-### 2. Instalar dependencias (Python 3.11+)
-```bash
+# 2. Activar entorno e instalar dependencias (Python 3.11+)
 python -m venv .venv
-# Windows (PowerShell):
 .venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
-pip install -r backend/requirements.txt -r frontend/requirements.txt
-```
-
-### 3. Terminal 1 — Backend FastAPI (puerto `8000`)
-```bash
-cd backend
-uvicorn app.main:app --reload --port 8000
-# Docs Swagger interactivas: http://127.0.0.1:8000/docs
-```
-
-### 4. Terminal 2 — Frontend Django PWA (puerto `8001`)
-```bash
-cd frontend
-python manage.py migrate
-python manage.py runserver 8001
-# App móvil en navegador: http://127.0.0.1:8001/login
-```
-
-### 5. (Opcional) Levantar todo con Docker + PostgreSQL 16
-```bash
-docker compose up --build
-```
-
-### 6. (Opcional) Correr tests automatizados del backend
-```bash
-cd backend
-pytest -v
-```
-
-### 7. (Opcional) Probar el servidor MCP con MCP Inspector
-```bash
-cd mcp_server
 pip install -r requirements.txt
-npx @modelcontextprotocol/inspector python server.py
+
+# 3. Migrar DB y cargar datos demo
+python manage.py migrate
+python manage.py seed_demo
+
+# 4. Correr servidor
+python manage.py runserver 8000
 ```
 
----
+Abre `http://127.0.0.1:8000/cuentas/login/`
+- **Usuario demo:** `camila@altiro.cl` · `18.456.789-K` · `+56 9 8765 4321`
+- **Clave:** `altiro2026` (o botones **Continuar con Google / Apple**)
+- **Django Admin:** `http://127.0.0.1:8000/admin/`
 
-## Credenciales y datos de prueba precargados
-- Al arrancar el backend en desarrollo se crea el usuario demo **Camila Rojas**:
-  - **Correo / RUT / Teléfono:** `camila@altiro.cl` · `18.456.789-K` · `+56 9 8765 4321`
-  - **Contraseña:** `altiro2026`
-- **Tarjetas Sandbox Payku (`des.payku.cl`):**
-  - Aprobar: Visa `4051 8856 0044 6623` (CVV `123`) · Banco: RUT `11.111.111-1`, clave `123`
-  - Rechazar: Mastercard `5186 0595 5959 0568` (CVV `123`)
+### Correr tests automatizados
+```powershell
+python manage.py test -v 2
+```
+
+### Probar Payku Sandbox real
+Pega tu `PAYKU_PUBLIC_TOKEN` en `.env` (manteniendo `PAYKU_BASE_URL=https://des.payku.cl/api`) y expón tu servidor con `cloudflared tunnel --url http://localhost:8000` actualizando `PUBLIC_BASE_URL` en `.env`. Mientras `PAYKU_PUBLIC_TOKEN` esté vacío, corre automáticamente el simulador local para que el equipo de Frontend no se bloquee.

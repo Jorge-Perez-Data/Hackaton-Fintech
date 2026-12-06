@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}Mi plata — AlTiro{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <div>
+    <h1 class="text-base font-semibold text-[#0F172A]">Mi plata (BI propio)</h1>
+    <p class="text-xs text-[#64748B]">Datos de tus cobros conciliados, sin leer cartolas bancarias.</p>
+  </div>
+
+  <div class="grid grid-cols-2 gap-2.5">
+    <div class="bg-white rounded-2xl border border-[#E5E7EB] p-3.5">
+      <div class="text-xs text-[#64748B]">Cobrado</div>
+      <div class="text-lg font-bold tabular-nums text-[#047857]">{{ total_bruto|clp }}</div>
+      <div class="text-xs text-[#64748B]">Ticket prom. {{ ticket_prom|clp }}</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-[#E5E7EB] p-3.5">
+      <div class="text-xs text-[#64748B]">Por cobrar</div>
+      <div class="text-lg font-bold tabular-nums text-[#B45309]">{{ total_pendiente|clp }}</div>
+      <div class="text-xs text-[#64748B]">{{ cantidad_pagos }} pagos ok</div>
+    </div>
+  </div>
+
+  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2 text-xs shadow-sm">
+    <div class="flex items-center justify-between">
+      <h2 class="font-semibold text-[#0F172A]">Comprobante de ingresos</h2>
+      <span class="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] font-medium">Verificado</span>
+    </div>
+    <div class="flex justify-between text-[#475569]"><span>Total bruto</span><span class="tabular-nums font-medium">{{ total_bruto|clp }}</span></div>
+    <div class="flex justify-between text-[#475569]"><span>Comisión estimada (1%)</span><span class="tabular-nums">-{{ comision_1pct|clp }}</span></div>
+    <div class="flex justify-between pt-1.5 border-t border-[#E5E7EB] text-sm font-semibold text-[#0F172A]">
+      <span>Neto acreditado</span>
+      <span class="tabular-nums text-[#047857]">{{ neto_vendedor|clp }}</span>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2 text-xs">
+    <h2 class="font-semibold text-[#0F172A]">Top conceptos cobrados</h2>
+    {% for concepto, total in top_conceptos %}
+      <div class="flex justify-between py-1 border-b border-[#F1F5F9]">
+        <span class="truncate">{{ concepto }}</span>
+        <span class="font-semibold tabular-nums">{{ total|clp }}</span>
+      </div>
+    {% empty %}
+      <p class="text-[#64748B]">Aún no hay pagos conciliados.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

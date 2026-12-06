@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}Cobros — AlTiro{% endblock %}
+{% block content %}
+<div class="rounded-3xl bg-[#0F172A] text-white p-5 space-y-3.5 shadow-md">
+  <div class="flex items-center justify-between text-xs text-[#CBD5E1]">
+    <span>Cobrado en AlTiro</span>
+    <span class="px-2 py-0.5 rounded-full bg-[#1E293B] text-[#93C5FD]">@{{ receptor.alias }}</span>
+  </div>
+  <div>
+    <div class="text-3xl font-bold tabular-nums">{{ total_cobrado|clp }}</div>
+    <div class="text-xs text-[#94A3B8] mt-0.5">{{ pendientes_count }} cobro{{ pendientes_count|pluralize }} abierto{{ pendientes_count|pluralize }} · sin tocar tus cartolas</div>
+  </div>
+  <div class="grid grid-cols-2 gap-2">
+    <a href="{% url 'cobros:crear' %}" class="py-2.5 px-3 rounded-xl bg-[#1D4ED8] text-white text-xs font-semibold text-center">Nuevo cobro</a>
+    <a href="{% url 'boletas:escanear' %}" class="py-2.5 px-3 rounded-xl bg-white/10 text-white text-xs font-semibold text-center">Escanear boleta</a>
+  </div>
+</div>
+
+{% if not receptor.perfil_completo %}
+  <a href="{% url 'cuentas:alta_receptor' %}" class="block rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] p-3.5 text-xs text-[#92400E]">
+    <strong>Completa tu alta de receptor</strong> (RUT, banco y cuenta) para subir tu tope y activar tu QR fijo.
+  </a>
+{% endif %}
+
+<!-- Filtros de lista -->
+<div class="space-y-2.5">
+  <form method="get" class="flex gap-2">
+    <input name="q" value="{{ query }}" placeholder="Buscar concepto..." class="flex-1 px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs" />
+    {% if estado_filtro %}<input type="hidden" name="estado" value="{{ estado_filtro }}" />{% endif %}
+    <button type="submit" class="px-3 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold">Buscar</button>
+  </form>
+
+  <div class="flex gap-1.5 overflow-x-auto text-xs pb-1">
+    <a href="{% url 'cobros:lista' %}" class="px-3 py-1.5 rounded-full shrink-0 font-medium {% if not estado_filtro %}bg-[#1D4ED8] text-white{% else %}bg-white border border-[#E2E8F0] text-[#475569]{% endif %}">Todos</a>
+    <a href="?estado=pendiente" class="px-3 py-1.5 rounded-full shrink-0 font-medium {% if estado_filtro == 'pendiente' %}bg-[#1D4ED8] text-white{% else %}bg-white border border-[#E2E8F0] text-[#475569]{% endif %}">Pendientes</a>
+    <a href="?estado=parcial" class="px-3 py-1.5 rounded-full shrink-0 font-medium {% if estado_filtro == 'parcial' %}bg-[#1D4ED8] text-white{% else %}bg-white border border-[#E2E8F0] text-[#475569]{% endif %}">Parciales</a>
+    <a href="?estado=pagada" class="px-3 py-1.5 rounded-full shrink-0 font-medium {% if estado_filtro == 'pagada' %}bg-[#1D4ED8] text-white{% else %}bg-white border border-[#E2E8F0] text-[#475569]{% endif %}">Pagados</a>
+    <a href="?estado=vencida" class="px-3 py-1.5 rounded-full shrink-0 font-medium {% if estado_filtro == 'vencida' %}bg-[#1D4ED8] text-white{% else %}bg-white border border-[#E2E8F0] text-[#475569]{% endif %}">Vencidos</a>
+  </div>
+</div>
+
+<!-- Lista completa de cobros -->
+<section class="bg-white rounded-2xl border border-[#E5E7EB] divide-y divide-[#F1F5F9]">
+  {% for c in cobros %}
+    <a href="{% url 'cobros:detalle' c.id %}" class="p-3.5 flex items-center justify-between gap-2 hover:bg-[#F8FAFC] transition">
+      <div class="min-w-0">
+        <div class="text-sm font-semibold text-[#0F172A] truncate">{{ c.concepto }}</div>
+        <div class="text-xs text-[#64748B]">{{ c.codigo }} · {{ c.get_modo_display }} · pagado {{ c.monto_pagado_clp|clp }}</div>
+      </div>
+      <div class="text-right shrink-0">
+        <div class="text-sm font-bold tabular-nums text-[#0F172A]">{{ c.monto_total_clp|clp }}</div>
+        <span class="inline-block px-2 py-0.5 rounded-full text-xs font-medium {% if c.estado == 'pagada' %}bg-[#ECFDF5] text-[#047857]{% elif c.estado == 'vencida' %}bg-[#FEF2F2] text-[#B91C1C]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">{{ c.estado }}</span>
+      </div>
+    </a>
+  {% empty %}
+    <div class="p-6 text-center text-xs text-[#64748B]">No hay cobros con este filtro. Crea uno nuevo arriba.</div>
+  {% endfor %}
+</section>
+{% endblock %}

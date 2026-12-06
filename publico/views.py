@@ -1,0 +1,128 @@
+import json
+
+from django.contrib import messages
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods
+
+from cobros.models import Parte, Receptor, SolicitudCobro
+from cobros.providers.payku import PaykuAdapter
+from cobros.services import DomainError, crear_solicitud_cobro, iniciar_pago_publico, verificar_y_aplicar_estado_parte
+from cobros.utils import make_qr_svg, verify_public_token
+
+
+def pagar_por_token_view(request, token_publico: str):
+    if not verify_public_token(token_publico):
+        return render(request, "publico/error.html", {"error": "Link o QR inválido o adulterado.", "hide_nav": True}, status=400)
+
+    cobro = get_object_or_404(
+        SolicitudCobro.objects.select_related("receptor__user").prefetch_related("partes", "items"),
+        token_publico=token_publico,
+    )
+
+    if request.method == "POST":
+        alias = request.POST.get("pagador_alias", "Pagador").strip() or "Pagador"
+        email = request.POST.get("pagador_email", "pagador@altiro.cl").strip() or "pagador@altiro.cl"
+        item_ids = [int(x) for x in request.POST.getlist("item_ids") if x.isdigit()]
+        incluir_propina = request.POST.get("incluir_propina_10") == "on"
+        try:
+            parte = iniciar_pago_publico(
+                solicitud=cobro,
+                pagador_alias=alias,
+                pagador_email=email,
+                item_ids=item_ids,
+                incluir_propina_10=incluir_propina,
+            )
+            return redirect(parte.payment_url)
+        except DomainError as exc:
+            messages.error(request, str(exc))
+
+    return render(request, "publico/pagar.html", {"cobro": cobro, "hide_nav": True})
+
+
+def qr_fijo_receptor_view(request, alias: str):
+    receptor = get_object_or_404(Receptor.objects.select_related("user"), alias=alias.lower())
+    if request.method == "POST":
+        try:
+            monto = int(request.POST.get("monto_clp") or 0)
+            sol = crear_solicitud_cobro(
+                receptor=receptor,
+                concepto=f"Pago directo a @{receptor.alias}",
+                modo="single",
+                monto_total_clp=monto,
+                categoria="qr_fijo",
+            )
+            parte = iniciar_pago_publico(
+                solicitud=sol,
+                pagador_alias=request.POST.get("pagador_alias", "Cliente"),
+                pagador_email=request.POST.get("pagador_email", "cliente@altiro.cl"),
+            )
+            return redirect(parte.payment_url)
+        except (ValueError, DomainError) as exc:
+            messages.error(request, str(exc))
+
+    qr_svg = make_qr_svg(request.build_absolute_uri())
+    return render(request, "publico/qr_fijo.html", {"receptor": receptor, "qr_svg": qr_svg, "hide_nav": True})
+
+
+def pago_retorno_view(request):
+    parte_id = request.GET.get("parte_id")
+    parte = None
+    if parte_id and parte_id.isdigit():
+        parte = Parte.objects.select_related("solicitud").filter(pk=int(parte_id)).first()
+        if parte and parte.estado == "iniciada" and parte.provider_tx_id:
+            parte = verificar_y_aplicar_estado_parte(parte, origen="polling")
+    return render(request, "publico/retorno.html", {"parte": parte, "hide_nav": True})
+
+
+def payku_simulator_view(request, tx_id: str):
+    """Checkout simulado SOLO cuando no hay PAYKU_PUBLIC_TOKEN en .env."""
+    order = request.GET.get("order", "")
+    amount = request.GET.get("amount", "0")
+    if request.method == "POST":
+        outcome = request.POST.get("outcome", "success")
+        method = request.POST.get("method", "Visa 4051 (Sandbox)")
+        PaykuAdapter.simulator_set_status(tx_id, "success" if outcome == "success" else "failed", method)
+        parte = Parte.objects.filter(provider_tx_id=tx_id).first()
+        if parte:
+            verificar_y_aplicar_estado_parte(parte, origen="webhook", event_key=f"sim:{tx_id}:{outcome}")
+            return redirect(f"/pago/retorno/?parte_id={parte.id}")
+        return redirect("/pago/retorno/")
+    return render(
+        request,
+        "publico/payku_simulator.html",
+        {"tx_id": tx_id, "order": order, "amount": amount, "hide_nav": True},
+    )
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def payku_webhook_view(request):
+    """
+    Webhook idempotente de Payku (/webhooks/payku/).
+    Acepta formato urlnotify (order/transaction_id) y callback alternativo (ordencompra/id_transaction).
+    Siempre re-consulta GET /api/transaction/{id} antes de marcar pagada.
+    """
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except Exception:
+        return JsonResponse({"detail": "JSON inválido"}, status=400)
+
+    order_ref = str(payload.get("order") or payload.get("ordencompra") or "").strip()
+    tx_ref = str(payload.get("transaction_id") or payload.get("id_transaction") or "").strip()
+    status_reported = str(payload.get("status") or "").lower()
+
+    parte = Parte.objects.filter(provider_order=order_ref).first() if order_ref else None
+    if not parte and tx_ref:
+        parte = Parte.objects.filter(provider_tx_id=tx_ref).first()
+    if not parte:
+        return JsonResponse({"received": True, "matched": False})
+
+    if tx_ref and not parte.provider_tx_id:
+        parte.provider_tx_id = tx_ref
+        parte.save(update_fields=["provider_tx_id"])
+
+    event_key = f"payku:{order_ref or 'na'}:{tx_ref or 'na'}:{status_reported}"
+    updated = verificar_y_aplicar_estado_parte(parte, origen="webhook", event_key=event_key)
+    return JsonResponse({"received": True, "matched": True, "parte_id": updated.id, "estado": updated.estado})

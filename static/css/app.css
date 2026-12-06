@@ -1,0 +1,36 @@
+/* AlTiro — Estilos base mobile-first PWA */
+:root {
+  --brand-primary: #1D4ED8;
+  --brand-primary-dark: #1E40AF;
+  --brand-ink: #0F172A;
+  --brand-muted: #64748B;
+  --brand-surface: #F7F8FA;
+  --brand-success: #059669;
+  --brand-warning: #B45309;
+  --brand-danger: #B91C1C;
+}
+
+body {
+  background-color: var(--brand-surface);
+  color: var(--brand-ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell {
+  max-width: 440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background-color: var(--brand-surface);
+}
+
+.qr-frame svg {
+  width: 184px;
+  height: 184px;
+  display: block;
+  margin: 0 auto;
+}

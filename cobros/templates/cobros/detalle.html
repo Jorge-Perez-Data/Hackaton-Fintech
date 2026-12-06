@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}QR {{ cobro.codigo }} — AlTiro{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <!-- Tarjeta QR + Cuenta regresiva -->
+  <div class="bg-white rounded-2xl border border-[#E5E7EB] p-4 text-center space-y-3 shadow-sm">
+    <div class="flex items-center justify-between text-xs gap-2">
+      <span class="font-semibold text-[#0F172A] truncate">{{ cobro.concepto }}</span>
+      <span id="statusBadge" class="px-2.5 py-0.5 rounded-full font-semibold shrink-0 {% if cobro.estado == 'pagada' %}bg-[#ECFDF5] text-[#047857]{% elif cobro.estado == 'vencida' %}bg-[#FEF2F2] text-[#B91C1C]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">
+        {{ cobro.estado }}
+      </span>
+    </div>
+
+    <div class="qr-frame p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] inline-block">
+      {{ qr_svg|safe }}
+    </div>
+
+    <div class="space-y-1">
+      <div class="text-2xl font-bold tabular-nums text-[#0F172A]">{{ cobro.monto_total_clp|clp }}</div>
+      <div class="text-xs font-medium text-[#475569]">
+        Vence en: <span id="countdownClock" class="font-mono font-semibold text-[#1D4ED8] tabular-nums">--:--</span>
+      </div>
+      <div class="text-xs font-mono text-[#64748B] break-all">/p/{{ cobro.token_publico }}/</div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+      <a href="{% url 'publico:pagar_token' cobro.token_publico %}" class="py-2.5 rounded-xl bg-[#1D4ED8] text-white font-semibold">Abrir link /p/</a>
+      <button type="button" id="copyLinkBtn" class="py-2.5 rounded-xl border border-[#CBD5E1] text-[#0F172A] font-semibold">Copiar link</button>
+    </div>
+
+    <button type="button" id="nfcWriteBtn" class="w-full py-2 rounded-xl bg-[#F1F5F9] text-xs font-medium text-[#334155]">
+      Grabar en sticker NFC (opcional · Chrome Android)
+    </button>
+    <p id="nfcStatus" class="hidden text-xs text-[#64748B]"></p>
+  </div>
+
+  <!-- Estado en vivo (actualizado por sondeo JS cada 3 segundos) -->
+  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3">
+    <div class="flex items-center justify-between text-xs">
+      <span class="font-semibold text-[#0F172A]">Estado en vivo (sondeo 3 s)</span>
+      <span id="liveSummary" class="text-[#64748B] tabular-nums">Pagado {{ cobro.monto_pagado_clp|clp }} · Falta {{ cobro.monto_pendiente_clp|clp }}</span>
+    </div>
+
+    <div id="partesList" class="divide-y divide-[#F1F5F9] text-xs">
+      {% if cobro.modo == "receipt" %}
+        {% for it in cobro.items.all %}
+          <div class="py-2 flex items-center justify-between gap-2">
+            <span class="truncate">{{ it.descripcion }}</span>
+            <span class="px-2 py-0.5 rounded-full font-medium shrink-0 {% if it.estado == 'pagado' %}bg-[#ECFDF5] text-[#047857]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">
+              {% if it.estado == 'pagado' %}Pagado{% else %}{{ it.monto_clp|clp }}{% endif %}
+            </span>
+          </div>
+        {% endfor %}
+      {% else %}
+        {% for p in cobro.partes.all %}
+          <div class="py-2 flex items-center justify-between gap-2">
+            <span>{{ p.pagador_alias }}</span>
+            <span class="px-2 py-0.5 rounded-full font-medium {% if p.estado == 'pagada' %}bg-[#ECFDF5] text-[#047857]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">
+              {{ p.estado }} · {{ p.monto_clp|clp }}
+            </span>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Plan B verificación manual -->
+  <form method="post" action="{% url 'cobros:verificar_manual' cobro.id %}">
+    {% csrf_token %}
+    <button type="submit" class="w-full py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-medium text-[#334155]">
+      Re-consultar estado en Payku (Plan B)
+    </button>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const expiresAt = new Date("{{ vence_en_iso }}").getTime();
+  const statusUrl = "{% url 'cobros:estado_json' cobro.id %}";
+  const publicUrl = "{{ cobro.public_pay_url }}";
+  const isReceipt = {{ cobro.modo|yesno:"false,false" }} || "{{ cobro.modo }}" === "receipt";
+  const fmtCLP = (n) => "$" + Math.round(n).toLocaleString("es-CL");
+
+  // 1. Cuenta regresiva en tiempo real (cada 1 s)
+  const clockEl = document.getElementById("countdownClock");
+  function updateCountdown() {
+    const diffSec = Math.floor((expiresAt - Date.now()) / 1000);
+    if (diffSec <= 0) {
+      clockEl.textContent = "Vencido";
+      clockEl.className = "font-mono font-semibold text-[#B91C1C]";
+      return;
+    }
+    const h = Math.floor(diffSec / 3600);
+    const m = Math.floor((diffSec % 3600) / 60);
+    const s = diffSec % 60;
+    clockEl.textContent = (h > 0 ? String(h).padStart(2, "0") + ":" : "") +
+      String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+
+  // 2. Sondeo JS cada 3 segundos contra /cobros/<id>/estado/
+  async function pollStatus() {
+    try {
+      const res = await fetch(statusUrl, { headers: { "Accept": "application/json" } });
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const badge = document.getElementById("statusBadge");
+      badge.textContent = data.estado;
+      badge.className = "px-2.5 py-0.5 rounded-full font-semibold shrink-0 " + (
+        data.estado === "pagada"
+          ? "bg-[#ECFDF5] text-[#047857]"
+          : data.estado === "vencida"
+            ? "bg-[#FEF2F2] text-[#B91C1C]"
+            : "bg-[#FFFBEB] text-[#B45309]"
+      );
+
+      document.getElementById("liveSummary").textContent =
+        `Pagado ${fmtCLP(data.monto_pagado_clp)} · Falta ${fmtCLP(data.monto_pendiente_clp)}`;
+
+      const listEl = document.getElementById("partesList");
+      if (isReceipt && data.items.length) {
+        listEl.innerHTML = data.items.map(it => `
+          <div class="py-2 flex items-center justify-between gap-2">
+            <span class="truncate">${it.descripcion}</span>
+            <span class="px-2 py-0.5 rounded-full font-medium shrink-0 ${it.estado === "pagado" ? "bg-[#ECFDF5] text-[#047857]" : "bg-[#FFFBEB] text-[#B45309]"}">
+              ${it.estado === "pagado" ? "Pagado" : fmtCLP(it.monto_clp)}
+            </span>
+          </div>
+        `).join("");
+      } else {
+        listEl.innerHTML = data.partes.map(p => `
+          <div class="py-2 flex items-center justify-between gap-2">
+            <span>${p.pagador_alias}</span>
+            <span class="px-2 py-0.5 rounded-full font-medium ${p.estado === "pagada" ? "bg-[#ECFDF5] text-[#047857]" : "bg-[#FFFBEB] text-[#B45309]"}">
+              ${p.estado} · ${fmtCLP(p.monto_clp)}
+            </span>
+          </div>
+        `).join("");
+      }
+    } catch (_) {}
+  }
+  setInterval(pollStatus, 3000);
+
+  // Copiar link
+  document.getElementById("copyLinkBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      document.getElementById("copyLinkBtn").textContent = "Copiado ✓";
+      setTimeout(() => document.getElementById("copyLinkBtn").textContent = "Copiar link", 1800);
+    } catch (_) {}
+  });
+
+  // Web NFC opcional
+  document.getElementById("nfcWriteBtn").addEventListener("click", async () => {
+    const st = document.getElementById("nfcStatus");
+    st.classList.remove("hidden");
+    if (!("NDEFReader" in window)) {
+      st.textContent = "Web NFC requiere Chrome en Android bajo HTTPS. Usa el QR dinámico.";
+      return;
+    }
+    try {
+      const ndef = new NDEFReader();
+      st.textContent = "Acerca el sticker NFC para grabar el cobro...";
+      await ndef.write({ records: [{ recordType: "url", data: publicUrl }] });
+      st.textContent = "Sticker NFC grabado correctamente.";
+    } catch (e) {
+      st.textContent = "No se pudo grabar NFC: " + e.message;
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,295 @@
+import json
+import re
+from collections import defaultdict
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods
+
+from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
+from cobros.services import DomainError, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.utils import make_qr_svg
+
+
+SANTIAGO_TZ = ZoneInfo("America/Santiago")
+
+
+def _get_receptor(user) -> Receptor:
+    rec = getattr(user, "receptor", None)
+    if rec:
+        return rec
+    slug = re.sub(r"[^a-z0-9]", "", (user.username or "user").lower())[:20] or f"user{user.id}"
+    rec, _ = Receptor.objects.get_or_create(user=user, defaults={"alias": slug})
+    return rec
+
+
+@login_required
+def lista_cobros_view(request):
+    receptor = _get_receptor(request.user)
+    estado = request.GET.get("estado", "").strip()
+    q = request.GET.get("q", "").strip()
+
+    qs = SolicitudCobro.objects.filter(receptor=receptor).prefetch_related("partes", "items")
+    # Marcar vencidas en caliente al listar
+    now = timezone.now()
+    qs.filter(estado="pendiente", vence_en__lt=now).update(estado="vencida")
+
+    if estado:
+        qs = qs.filter(estado=estado)
+    if q:
+        qs = qs.filter(concepto__icontains=q)
+
+    all_paid = Parte.objects.filter(solicitud__receptor=receptor, estado="pagada")
+    total_cobrado = sum(p.monto_clp for p in all_paid)
+    pendientes_count = SolicitudCobro.objects.filter(receptor=receptor, estado__in=["pendiente", "parcial"]).count()
+
+    return render(
+        request,
+        "cobros/lista.html",
+        {
+            "receptor": receptor,
+            "cobros": qs[:50],
+            "estado_filtro": estado,
+            "query": q,
+            "total_cobrado": total_cobrado,
+            "pendientes_count": pendientes_count,
+            "active_tab": "lista",
+        },
+    )
+
+
+@login_required
+def crear_cobro_view(request):
+    receptor = _get_receptor(request.user)
+    if request.method == "POST":
+        concepto = request.POST.get("concepto", "").strip()
+        modo = request.POST.get("modo", "single")
+        categoria = request.POST.get("categoria", "general").strip()
+        try:
+            monto = int(request.POST.get("monto_total_clp") or 0)
+            cantidad = int(request.POST.get("cantidad_pagadores") or 1)
+            minutos = int(request.POST.get("minutos_vencimiento") or 30)
+            sol = crear_solicitud_cobro(
+                receptor=receptor,
+                concepto=concepto,
+                modo=modo,
+                monto_total_clp=monto,
+                categoria=categoria,
+                cantidad_pagadores=cantidad,
+                minutos_vencimiento=minutos,
+            )
+            return redirect("cobros:detalle", solicitud_id=sol.id)
+        except (ValueError, DomainError) as exc:
+            messages.error(request, str(exc))
+
+    return render(
+        request,
+        "cobros/crear.html",
+        {"receptor": receptor, "active_tab": "crear"},
+    )
+
+
+@login_required
+def detalle_cobro_view(request, solicitud_id: int):
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(
+        SolicitudCobro.objects.prefetch_related("partes", "items"),
+        pk=solicitud_id,
+        receptor=receptor,
+    )
+    if cobro.esta_vencida:
+        cobro.estado = "vencida"
+        cobro.save(update_fields=["estado"])
+
+    qr_svg = make_qr_svg(cobro.public_pay_url)
+    return render(
+        request,
+        "cobros/detalle.html",
+        {
+            "receptor": receptor,
+            "cobro": cobro,
+            "qr_svg": qr_svg,
+            "vence_en_iso": cobro.vence_en.isoformat(),
+            "active_tab": "lista",
+        },
+    )
+
+
+@login_required
+def estado_cobro_json(request, solicitud_id: int):
+    """Endpoint JSON consumido por el sondeo JS cada 3 segundos en la pantalla del QR."""
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(
+        SolicitudCobro.objects.prefetch_related("partes", "items"),
+        pk=solicitud_id,
+        receptor=receptor,
+    )
+    if cobro.esta_vencida:
+        cobro.estado = "vencida"
+        cobro.save(update_fields=["estado"])
+
+    return JsonResponse(
+        {
+            "id": cobro.id,
+            "codigo": cobro.codigo,
+            "estado": cobro.estado,
+            "monto_total_clp": cobro.monto_total_clp,
+            "monto_pagado_clp": cobro.monto_pagado_clp,
+            "monto_pendiente_clp": cobro.monto_pendiente_clp,
+            "vence_en": cobro.vence_en.isoformat(),
+            "partes": [
+                {
+                    "id": p.id,
+                    "pagador_alias": p.pagador_alias,
+                    "monto_clp": p.monto_clp,
+                    "estado": p.estado,
+                    "medio_pago": p.medio_pago,
+                }
+                for p in cobro.partes.all()
+            ],
+            "items": [
+                {
+                    "id": it.id,
+                    "descripcion": it.descripcion,
+                    "monto_clp": it.monto_clp,
+                    "estado": it.estado,
+                }
+                for it in cobro.items.all()
+            ],
+        }
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def verificar_cobro_manual_view(request, solicitud_id: int):
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(SolicitudCobro.objects.prefetch_related("partes"), pk=solicitud_id, receptor=receptor)
+    for parte in cobro.partes.all():
+        if parte.provider_tx_id and parte.estado in ("pendiente", "iniciada"):
+            verificar_y_aplicar_estado_parte(parte, origen="polling")
+    messages.success(request, "Estado verificado contra Payku.")
+    return redirect("cobros:detalle", solicitud_id=cobro.id)
+
+
+@login_required
+def mi_plata_view(request):
+    receptor = _get_receptor(request.user)
+    pagos = list(
+        Parte.objects.filter(solicitud__receptor=receptor, estado="pagada")
+        .select_related("solicitud")
+        .order_by("-paid_at")
+    )
+    total_bruto = sum(p.monto_clp for p in pagos)
+    cantidad = len(pagos)
+    ticket_prom = round(total_bruto / cantidad) if cantidad else 0
+    comision = round(total_bruto * 0.01)
+    neto = max(0, total_bruto - comision)
+
+    pendientes = SolicitudCobro.objects.filter(receptor=receptor, estado__in=["pendiente", "parcial"]).prefetch_related("partes")
+    total_pendiente = sum(s.monto_pendiente_clp for s in pendientes)
+
+    por_concepto: dict[str, int] = defaultdict(int)
+    for p in pagos:
+        por_concepto[p.solicitud.concepto] += p.monto_clp
+    top_conceptos = sorted(por_concepto.items(), key=lambda kv: kv[1], reverse=True)[:5]
+
+    return render(
+        request,
+        "cobros/mi_plata.html",
+        {
+            "receptor": receptor,
+            "total_bruto": total_bruto,
+            "total_pendiente": total_pendiente,
+            "cantidad_pagos": cantidad,
+            "ticket_prom": ticket_prom,
+            "comision_1pct": comision,
+            "neto_vendedor": neto,
+            "top_conceptos": top_conceptos,
+            "pagos": pagos[:15],
+            "active_tab": "plata",
+        },
+    )
+
+
+# --- Endpoints JSON simples para el servidor MCP (Dueño: Rol MCP) ---
+def _check_mcp_token(request) -> bool:
+    auth = request.headers.get("Authorization", "")
+    return auth == f"Bearer {settings.MCP_API_TOKEN}"
+
+
+@csrf_exempt
+def mcp_cobros_api(request):
+    if not _check_mcp_token(request):
+        return JsonResponse({"detail": "Token MCP inválido."}, status=401)
+    receptor = Receptor.objects.first()
+    if not receptor:
+        return JsonResponse({"detail": "No existe receptor configurado."}, status=404)
+
+    if request.method == "GET":
+        estado = request.GET.get("estado")
+        qs = SolicitudCobro.objects.filter(receptor=receptor).prefetch_related("partes")
+        if estado:
+            qs = qs.filter(estado=estado)
+        return JsonResponse(
+            {
+                "cobros": [
+                    {
+                        "id": s.id,
+                        "codigo": s.codigo,
+                        "concepto": s.concepto,
+                        "monto_total_clp": s.monto_total_clp,
+                        "monto_pagado_clp": s.monto_pagado_clp,
+                        "estado": s.estado,
+                        "public_pay_url": s.public_pay_url,
+                    }
+                    for s in qs[:20]
+                ]
+            }
+        )
+
+    if request.method == "POST":
+        try:
+            body = json.loads(request.body.decode("utf-8"))
+            sol = crear_solicitud_cobro(
+                receptor=receptor,
+                concepto=body["concepto"],
+                modo="single",
+                monto_total_clp=int(body["monto_clp"]),
+                estado_inicial="propuesta",  # Siempre 2 pasos desde MCP
+                idempotency_key=body.get("idempotency_key"),
+            )
+            return JsonResponse(
+                {
+                    "solicitud_id": sol.id,
+                    "codigo": sol.codigo,
+                    "estado": sol.estado,
+                    "monto_total_clp": sol.monto_total_clp,
+                    "requiere_confirmacion_humana": True,
+                },
+                status=201,
+            )
+        except Exception as exc:
+            return JsonResponse({"detail": str(exc)}, status=422)
+
+    return JsonResponse({"detail": "Método no permitido."}, status=405)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def mcp_confirmar_cobro_api(request, solicitud_id: int):
+    if not _check_mcp_token(request):
+        return JsonResponse({"detail": "Token MCP inválido."}, status=401)
+    sol = get_object_or_404(SolicitudCobro, pk=solicitud_id)
+    if sol.estado != "propuesta":
+        return JsonResponse({"detail": f"Estado actual '{sol.estado}' no es 'propuesta'."}, status=409)
+    sol.estado = "pendiente"
+    sol.save(update_fields=["estado"])
+    EventoPago.objects.create(origen="mcp", estado_reportado="confirmada_humano", payload_sanitizado={"solicitud_id": sol.id})
+    return JsonResponse({"id": sol.id, "codigo": sol.codigo, "estado": sol.estado, "public_pay_url": sol.public_pay_url})

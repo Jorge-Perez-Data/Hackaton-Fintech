@@ -1,0 +1,162 @@
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+from cobros.utils import BANCOS_CHILE, TIPOS_CUENTA
+
+
+class Receptor(models.Model):
+    """Perfil de quien cobra (y también puede pagar). Ligado a django.contrib.auth.User."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="receptor")
+    rut = models.CharField(max_length=20, blank=True, db_index=True)
+    banco = models.CharField(max_length=60, choices=BANCOS_CHILE, blank=True)
+    tipo_cuenta = models.CharField(max_length=40, choices=TIPOS_CUENTA, blank=True)
+    numero_cuenta = models.CharField(max_length=40, blank=True)
+    alias = models.SlugField(max_length=64, unique=True, db_index=True)
+    telefono = models.CharField(max_length=24, blank=True, db_index=True)
+    payku_maclient_id = models.CharField(max_length=128, blank=True)
+    payku_marketplace_token = models.CharField(max_length=255, blank=True)
+    limite_monto_clp = models.BigIntegerField(default=150_000)
+    verificado = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Receptor"
+        verbose_name_plural = "Receptores"
+
+    def __str__(self) -> str:
+        return f"{self.user.get_full_name() or self.user.username} (@{self.alias})"
+
+    @property
+    def perfil_completo(self) -> bool:
+        return bool(self.rut and self.banco and self.numero_cuenta and self.alias and self.telefono)
+
+
+class SolicitudCobro(models.Model):
+    """Modelo central único: soporta cobro 1 a 1, partes iguales y boleta escaneada por ítem."""
+
+    MODO_CHOICES = [
+        ("single", "Cobro 1 a 1"),
+        ("equal", "Partes iguales"),
+        ("receipt", "Boleta escaneada"),
+    ]
+    ESTADO_CHOICES = [
+        ("borrador", "Borrador"),
+        ("propuesta", "Propuesta (espera confirmación)"),
+        ("pendiente", "Pendiente"),
+        ("parcial", "Parcial"),
+        ("pagada", "Pagada"),
+        ("vencida", "Vencida"),
+        ("cancelada", "Cancelada"),
+        ("reembolsada", "Reembolsada"),
+    ]
+
+    codigo = models.CharField(max_length=32, unique=True, db_index=True)
+    receptor = models.ForeignKey(Receptor, on_delete=models.CASCADE, related_name="solicitudes")
+    modo = models.CharField(max_length=24, choices=MODO_CHOICES, default="single")
+    concepto = models.CharField(max_length=200)
+    categoria = models.CharField(max_length=64, default="general")
+    subtotal_clp = models.BigIntegerField()
+    propina_clp = models.BigIntegerField(default=0)
+    monto_total_clp = models.BigIntegerField()
+    estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="pendiente", db_index=True)
+    token_publico = models.CharField(max_length=80, unique=True, db_index=True)
+    idempotency_key = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    vence_en = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Solicitud de cobro"
+        verbose_name_plural = "Solicitudes de cobro"
+
+    def __str__(self) -> str:
+        return f"{self.codigo} · {self.concepto} (${self.monto_total_clp})"
+
+    @property
+    def monto_pagado_clp(self) -> int:
+        return sum(p.monto_clp for p in self.partes.all() if p.estado == "pagada")
+
+    @property
+    def monto_pendiente_clp(self) -> int:
+        return max(0, self.monto_total_clp - self.monto_pagado_clp)
+
+    @property
+    def esta_vencida(self) -> bool:
+        return self.estado in ("pendiente", "parcial") and timezone.now() > self.vence_en
+
+    @property
+    def public_pay_url(self) -> str:
+        return f"{settings.PUBLIC_BASE_URL}/p/{self.token_publico}"
+
+
+class Parte(models.Model):
+    """Cada pagador o sub-pago asociado a una SolicitudCobro."""
+
+    ESTADO_CHOICES = [
+        ("pendiente", "Pendiente"),
+        ("iniciada", "Iniciada"),
+        ("pagada", "Pagada"),
+        ("rechazada", "Rechazada"),
+        ("vencida", "Vencida"),
+        ("reembolsada", "Reembolsada"),
+    ]
+
+    solicitud = models.ForeignKey(SolicitudCobro, on_delete=models.CASCADE, related_name="partes")
+    pagador_alias = models.CharField(max_length=120, default="Pagador")
+    pagador_email = models.EmailField(default="pagador@altiro.cl")
+    monto_clp = models.BigIntegerField()
+    estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="pendiente", db_index=True)
+    provider_name = models.CharField(max_length=32, default="payku")
+    provider_order = models.CharField(max_length=96, unique=True, null=True, blank=True, db_index=True)
+    provider_tx_id = models.CharField(max_length=128, blank=True, db_index=True)
+    payment_url = models.TextField(blank=True)
+    medio_pago = models.CharField(max_length=64, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"Parte #{self.id} ({self.pagador_alias} - ${self.monto_clp} - {self.estado})"
+
+
+class ItemBoleta(models.Model):
+    """Ítems individuales de una boleta escaneada (usado por la app boletas/OCR)."""
+
+    ESTADO_CHOICES = [
+        ("disponible", "Disponible"),
+        ("reservado", "Reservado"),
+        ("pagado", "Pagado"),
+    ]
+
+    solicitud = models.ForeignKey(SolicitudCobro, on_delete=models.CASCADE, related_name="items")
+    parte = models.ForeignKey(Parte, on_delete=models.SET_NULL, null=True, blank=True, related_name="items")
+    descripcion = models.CharField(max_length=200)
+    monto_clp = models.BigIntegerField()
+    estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="disponible")
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.descripcion} (${self.monto_clp})"
+
+
+class EventoPago(models.Model):
+    """Auditoría e idempotencia de webhooks, consultas a Payku y acciones MCP (cero datos bancarios del pagador)."""
+
+    parte = models.ForeignKey(Parte, on_delete=models.CASCADE, null=True, blank=True, related_name="eventos")
+    origen = models.CharField(max_length=32)  # webhook | polling | mcp | guardrail
+    provider_event_key = models.CharField(max_length=160, unique=True, null=True, blank=True)
+    estado_reportado = models.CharField(max_length=48)
+    payload_sanitizado = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.origen}:{self.estado_reportado} ({self.created_at:%H:%M:%S})"

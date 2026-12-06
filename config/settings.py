@@ -1,0 +1,136 @@
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-altiro-dev-change-me")
+DEBUG = os.environ.get("DJANGO_DEBUG", "true").lower() == "true"
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if h.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
+    if origin.strip()
+]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Apps del proyecto AlTiro
+    "cobros",
+    "cuentas",
+    "publico",
+    "boletas",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+# Base de datos: PostgreSQL si DATABASE_URL está definido, sino SQLite local
+_db_url = os.environ.get("DATABASE_URL", "").strip()
+if _db_url.startswith(("postgres://", "postgresql://")):
+    _u = urlparse(_db_url)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _u.path.lstrip("/"),
+            "USER": _u.username or "",
+            "PASSWORD": _u.password or "",
+            "HOST": _u.hostname or "localhost",
+            "PORT": str(_u.port or 5432),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+
+AUTHENTICATION_BACKENDS = [
+    "cuentas.backends.EmailRutPhoneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 6}},
+]
+
+LOGIN_URL = "/cuentas/login/"
+LOGIN_REDIRECT_URL = "/cobros/"
+LOGOUT_REDIRECT_URL = "/cuentas/login/"
+
+LANGUAGE_CODE = "es-cl"
+TIME_ZONE = "America/Santiago"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "/static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Configuración del proyecto ---
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET", "dev-qr-hmac-secret-change-me")
+
+# Payku Sandbox (solo sandbox en hackathon)
+PAYKU_BASE_URL = os.environ.get("PAYKU_BASE_URL", "https://des.payku.cl/api").rstrip("/")
+PAYKU_PUBLIC_TOKEN = os.environ.get("PAYKU_PUBLIC_TOKEN", "").strip()
+PAYKU_PRIVATE_TOKEN = os.environ.get("PAYKU_PRIVATE_TOKEN", "").strip()
+PAYKU_ALLOW_SANDBOX_SIMULATOR = os.environ.get("PAYKU_ALLOW_SANDBOX_SIMULATOR", "true").lower() == "true"
+PAYKU_MODE = os.environ.get("PAYKU_MODE", "standard").strip().lower()
+PAYKU_DEFAULT_PAYMENT = int(os.environ.get("PAYKU_DEFAULT_PAYMENT", "99"))
+
+# OCR / Visión IA
+AI_VISION_PROVIDER = os.environ.get("AI_VISION_PROVIDER", "mock").strip().lower()
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+
+# MCP
+MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", "altiro-mcp-dev-token")
+MAX_SINGLE_CHARGE_CLP = 5_000_000

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}Alta del receptor — AlTiro{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <div>
+    <h1 class="text-base font-semibold text-[#0F172A]">Alta del receptor</h1>
+    <p class="text-xs text-[#64748B]">Cobra con tu RUT de persona natural, sin constituir sociedad ni arrendar POS.</p>
+  </div>
+
+  <form method="post" class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3.5 shadow-sm">
+    {% csrf_token %}
+    <div>
+      <label class="block text-xs font-medium text-[#334155] mb-1">RUT</label>
+      <input name="rut" required value="{{ receptor.rut }}" placeholder="18.456.789-K" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <div>
+        <label class="block text-xs font-medium text-[#334155] mb-1">Banco</label>
+        <select name="banco" required class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white">
+          <option value="">Elegir banco...</option>
+          {% for val, label in bancos %}
+            <option value="{{ val }}" {% if receptor.banco == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[#334155] mb-1">Tipo de cuenta</label>
+        <select name="tipo_cuenta" required class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white">
+          {% for val, label in tipos_cuenta %}
+            <option value="{{ val }}" {% if receptor.tipo_cuenta == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-medium text-[#334155] mb-1">Número de cuenta</label>
+      <input name="numero_cuenta" required value="{{ receptor.numero_cuenta }}" placeholder="Ej. 18456789" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm tabular-nums" />
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <div>
+        <label class="block text-xs font-medium text-[#334155] mb-1">Alias público</label>
+        <input name="alias" required value="{{ receptor.alias }}" placeholder="camilarojas" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[#334155] mb-1">Teléfono</label>
+        <input name="telefono" required value="{{ receptor.telefono }}" placeholder="+56 9 8765 4321" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 text-xs text-[#475569]">
+      Tope actual por cobro: <strong class="text-[#0F172A] tabular-nums">{{ receptor.limite_monto_clp|clp }}</strong> · QR fijo: <span class="font-mono">/u/{{ receptor.alias }}/</span>
+    </div>
+
+    <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1D4ED8] text-white text-sm font-semibold">Guardar datos del receptor</button>
+  </form>
+</div>
+{% endblock %}
