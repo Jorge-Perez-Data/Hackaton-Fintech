@@ -135,7 +135,7 @@ class AppDjangoFlowTests(TestCase):
         img = SimpleUploadedFile("boleta_maliciosa.jpg", b"fake-jpeg", content_type="image/jpeg")
         resp = self.client.post("/boletas/escanear/", {"action": "scan", "boleta": img})
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Prompt injection bloqueado")
+        self.assertContains(resp, "texto sospechoso y lo ignoramos")
 
     def test_sanitize_drops_payer_bank_fields(self):
         clean = sanitize_provider_payload({"status": "success", "payer": {"rut": "11-1", "bank": "BCI", "name": "Ok"}})

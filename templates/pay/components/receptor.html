@@ -1,0 +1,17 @@
+{% comment %}Identidad del receptor. Uso: include con receptor=... concepto=...{% endcomment %}
+<div class="flex items-center gap-3">
+  <span class="w-11 h-11 rounded-full flex items-center justify-center t-body font-semibold" style="background:var(--pay-bg-alt);border:1px solid var(--pay-border)">
+    {{ receptor.user.first_name|default:receptor.alias|slice:":1"|upper }}
+  </span>
+  <div class="min-w-0">
+    <div class="flex items-center gap-2">
+      <span class="t-body font-semibold truncate">{{ receptor.user.get_full_name|default:receptor.alias }}</span>
+      {% if receptor.verificado %}
+        <span class="badge badge-trust" title="Identidad verificada">@{{ receptor.alias }} ✓</span>
+      {% else %}
+        <span class="badge badge-muted">@{{ receptor.alias }}</span>
+      {% endif %}
+    </div>
+    {% if concepto %}<div class="t-label truncate">{{ concepto }}</div>{% endif %}
+  </div>
+</div>

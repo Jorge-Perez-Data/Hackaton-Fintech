@@ -34,3 +34,392 @@ body {
   display: block;
   margin: 0 auto;
 }
+
+/* =====================================================================
+   Tema "Pago" (claro, minimalista). Se activa con <body class="theme-pay">.
+   Semántica de color:
+     --pay-primary  Red Violet   → solo el CTA principal
+     --pay-trust    Violet Blue  → alias verificado, pagado, confirmaciones
+     --pay-pending  Powder Blue  → pendiente y Sandbox
+   ===================================================================== */
+.theme-pay {
+  --pay-bg: #F7F8FA;
+  --pay-bg-alt: #FFFFFF;
+  --pay-surface: #FFFFFF;
+  --pay-border: #E5E7EB;
+  --pay-text: #111827;
+  --pay-muted: #6B7280;
+  --pay-primary: #C81D77;
+  --pay-primary-hover: #B0186A;
+  --pay-trust: #3A56C4;
+  --pay-pending: #AEE2E8;
+  --pay-pending-ink: #0E6370;
+  --pay-danger: #B91C1C;
+  background: var(--pay-bg);
+  color: var(--pay-text);
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+.theme-pay .pay-shell {
+  max-width: 440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 16px 20px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Tipografía */
+.theme-pay .t-label { font-size: 12px; line-height: 16px; color: var(--pay-muted); letter-spacing: .01em; }
+.theme-pay .t-body { font-size: 14px; line-height: 20px; }
+.theme-pay .t-title { font-size: 17px; line-height: 24px; font-weight: 600; }
+.theme-pay .t-amount {
+  font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.theme-pay .t-amount small { font-size: 15px; font-weight: 500; color: var(--pay-muted); letter-spacing: 0; margin-left: 6px; }
+.theme-pay .num { font-variant-numeric: tabular-nums; }
+
+/* Superficies */
+.theme-pay .card {
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-border);
+  border-radius: 16px;
+  padding: 16px;
+}
+.theme-pay .divider { border-top: 1px solid var(--pay-border); }
+.theme-pay .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; }
+.theme-pay .row + .row { border-top: 1px solid var(--pay-border); }
+.theme-pay .row > :first-child { color: var(--pay-muted); font-size: 13px; }
+.theme-pay .row > :last-child { font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Insignias */
+.theme-pay .badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; border: 1px solid transparent; white-space: nowrap;
+}
+.theme-pay .badge-sandbox { color: var(--pay-pending-ink); border-color: var(--pay-pending); background: rgba(174, 226, 232, .30); }
+.theme-pay .badge-pending { color: var(--pay-pending-ink); background: var(--pay-pending); }
+.theme-pay .badge-trust { color: #fff; background: var(--pay-trust); }
+.theme-pay .badge-muted { color: var(--pay-muted); border-color: var(--pay-border); }
+.theme-pay .badge-danger { color: var(--pay-danger); border-color: #FECACA; background: #FEF2F2; }
+.theme-pay .dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+
+/* Botones */
+.theme-pay .btn {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  height: 52px; border-radius: 14px; font-size: 15px; font-weight: 600;
+  transition: background-color .15s ease, opacity .15s ease;
+}
+.theme-pay .btn-primary { background: var(--pay-primary); color: #fff; }
+.theme-pay .btn-primary:hover { background: var(--pay-primary-hover); }
+.theme-pay .btn-primary:disabled, .theme-pay .btn-primary[aria-busy="true"] { opacity: .6; }
+.theme-pay .btn-ghost { border: 1px solid var(--pay-border); color: var(--pay-text); background: transparent; }
+
+/* Campos */
+.theme-pay .field { display: block; }
+.theme-pay .field input {
+  width: 100%; height: 44px; margin-top: 6px; padding: 0 12px;
+  background: var(--pay-bg-alt); color: var(--pay-text);
+  border: 1px solid var(--pay-border); border-radius: 12px; font-size: 15px;
+}
+.theme-pay .field input:focus { outline: none; border-color: var(--pay-trust); }
+.theme-pay .check {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px; border: 1px solid var(--pay-border); border-radius: 12px; font-size: 14px;
+}
+.theme-pay .check input { width: 18px; height: 18px; accent-color: var(--pay-trust); }
+.theme-pay .check.is-taken { opacity: .45; }
+
+/* Avisos */
+.theme-pay .alert { border-radius: 12px; padding: 12px; font-size: 13px; border: 1px solid var(--pay-border); }
+.theme-pay .alert-error { color: var(--pay-danger); border-color: #FECACA; background: #FEF2F2; }
+
+/* Ícono de estado del resultado */
+.theme-pay .status-icon {
+  width: 56px; height: 56px; border-radius: 999px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700;
+}
+.theme-pay .status-icon.ok { background: rgba(58, 86, 196, .10); color: var(--pay-trust); border: 1px solid var(--pay-trust); }
+.theme-pay .status-icon.fail { background: #FEF2F2; color: var(--pay-danger); border: 1px solid #FECACA; }
+.theme-pay .status-icon.wait { background: rgba(174, 226, 232, .30); color: var(--pay-pending-ink); border: 1px solid var(--pay-pending); }
+.theme-pay .spin { animation: pay-spin 1s linear infinite; }
+@keyframes pay-spin { to { transform: rotate(360deg); } }
+
+.theme-pay .footnote { font-size: 12px; line-height: 18px; color: var(--pay-muted); text-align: center; }
+
+/* =====================================================================
+   Tema claro para TODA la app (<body class="theme-pay theme-app">).
+   Remapea las utilidades claras de Tailwind usadas en las plantillas
+   a los tokens del tema, sin reescribir cada plantilla.
+   ===================================================================== */
+.theme-app .app-shell { background: var(--pay-bg); box-shadow: none; }
+.theme-app .app-logo { background: var(--pay-surface); border: 1px solid var(--pay-border); color: var(--pay-text); }
+.theme-app .shadow-sm, .theme-app .shadow { box-shadow: none !important; }
+
+/* Superficies */
+.theme-app .bg-white { background-color: var(--pay-surface) !important; }
+.theme-app .bg-\[\#F8FAFC\], .theme-app .bg-\[\#F1F5F9\], .theme-app .bg-\[\#E2E8F0\] { background-color: var(--pay-bg) !important; }
+
+/* Bordes finos de 1px */
+.theme-app .border-\[\#E5E7EB\], .theme-app .border-\[\#CBD5E1\], .theme-app .border-\[\#E2E8F0\],
+.theme-app .border-\[\#F1F5F9\], .theme-app .divide-\[\#F1F5F9\] > * + * { border-color: var(--pay-border) !important; }
+
+/* Texto */
+.theme-app .text-\[\#0F172A\], .theme-app .text-\[\#334155\] { color: var(--pay-text) !important; }
+.theme-app .text-\[\#64748B\], .theme-app .text-\[\#475569\], .theme-app .text-\[\#94A3B8\], .theme-app .text-\[\#CBD5E1\] { color: var(--pay-muted) !important; }
+
+/* CTA principal → Red Violet (solo botones/acciones principales) */
+.theme-app .bg-\[\#1D4ED8\], .theme-app .bg-\[\#1E40AF\], .theme-app .bg-\[\#047857\], .theme-app .bg-\[\#059669\] { background-color: var(--pay-primary) !important; color: #fff !important; }
+.theme-app .bg-\[\#CBD5E1\], .theme-app button:disabled { background-color: var(--pay-border) !important; color: var(--pay-muted) !important; }
+
+/* Acciones secundarias oscuras → botón fantasma con borde */
+.theme-app .bg-\[\#0F172A\], .theme-app .bg-\[\#1E293B\] { background-color: transparent !important; border: 1px solid var(--pay-border); color: var(--pay-text) !important; }
+
+/* Links y pestaña activa → Violet Blue legible sobre oscuro */
+.theme-app .text-\[\#1D4ED8\], .theme-app .text-\[\#93C5FD\] { color: var(--pay-trust) !important; }
+.theme-app .border-\[\#1D4ED8\], .theme-app .border-\[\#DBEAFE\] { border-color: var(--pay-trust) !important; }
+.theme-app .bg-\[\#EFF6FF\] { background-color: rgba(58, 86, 196, .15) !important; }
+
+/* Éxito / pagado / verificado → Violet Blue */
+.theme-app .bg-\[\#ECFDF5\] { background-color: rgba(58, 86, 196, .10) !important; }
+.theme-app .text-\[\#047857\], .theme-app .text-\[\#065F46\] { color: var(--pay-trust) !important; }
+.theme-app .border-\[\#A7F3D0\] { border-color: var(--pay-trust) !important; }
+
+/* Pendiente → Powder Blue */
+.theme-app .bg-\[\#FFFBEB\] { background-color: rgba(174, 226, 232, .30) !important; }
+.theme-app .text-\[\#B45309\], .theme-app .text-\[\#92400E\] { color: var(--pay-pending-ink) !important; }
+.theme-app .border-\[\#FDE68A\] { border-color: var(--pay-pending) !important; }
+
+/* Error */
+.theme-app .bg-\[\#FEF2F2\] { background-color: #FEF2F2 !important; }
+.theme-app .text-\[\#B91C1C\], .theme-app .text-\[\#991B1B\] { color: var(--pay-danger) !important; }
+.theme-app .border-\[\#FECACA\] { border-color: #FECACA !important; }
+
+/* Formularios */
+.theme-app input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .theme-app select, .theme-app textarea {
+  background-color: var(--pay-bg-alt); color: var(--pay-text); border-color: var(--pay-border);
+}
+.theme-app input::placeholder, .theme-app textarea::placeholder { color: #9CA3AF; }
+.theme-app input:focus, .theme-app select:focus, .theme-app textarea:focus { outline: none; border-color: var(--pay-trust) !important; }
+.theme-app input[type="checkbox"], .theme-app input[type="radio"], .theme-app .accent-\[\#1D4ED8\] { accent-color: var(--pay-trust); }
+
+/* Montos siempre tabulares */
+.theme-app .font-bold, .theme-app .font-semibold { font-variant-numeric: tabular-nums; }
+
+/* El QR siempre sobre blanco para escanearse bien */
+.theme-app .qr-frame { background: #fff !important; }
+
+/* Ajustes del tema claro */
+.theme-app .shadow-md, .theme-app .shadow-lg { box-shadow: none !important; }
+.theme-app .bg-white\/10, .theme-app .bg-white\/20 { background: transparent !important; border: 1px solid var(--pay-border); color: var(--pay-text) !important; }
+/* Filtro activo: neutro (el magenta queda solo para el CTA) */
+.theme-app .chip-active { background: var(--pay-text); color: #fff; border: 1px solid var(--pay-text); }
+
+/* =====================================================================
+   v3 · Minimal móvil (referencia: tarjeta centrada, tipografía mono,
+   tabla con líneas finas y CTA fijo abajo). Pensado para el pulgar.
+   ===================================================================== */
+.theme-pay {
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "IBM Plex Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --line: #D9DCE3;
+  --tap: 52px;
+  font-family: var(--sans);
+}
+.theme-pay .mono { font-family: var(--mono); letter-spacing: -0.01em; }
+.theme-pay .num, .theme-pay .tabular-nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* Shell móvil: ocupa la pantalla y deja espacio al CTA fijo */
+.theme-pay .m-shell {
+  max-width: 440px; min-height: 100dvh; margin: 0 auto;
+  padding: calc(14px + env(safe-area-inset-top)) 18px calc(112px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 14px;
+}
+.theme-pay .m-top { display: flex; justify-content: center; }
+.theme-pay .chip-sandbox {
+  font-family: var(--sans); font-size: 13px; line-height: 1; padding: 7px 12px; border-radius: 6px;
+  background: rgba(174, 226, 232, .55); color: #1F5F6B;
+}
+
+/* Tarjeta única con líneas finas */
+.theme-pay .m-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.theme-pay .m-hero { padding: 26px 20px 22px; text-align: center; }
+.theme-pay .m-avatar {
+  width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  background: #EEF0F4; border: 1px solid var(--line);
+  font-family: var(--mono); font-size: 28px; font-weight: 600; color: #374151;
+}
+.theme-pay .m-alias { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 19px; font-weight: 600; }
+.theme-pay .m-verified { width: 20px; height: 20px; flex: none; }
+.theme-pay .m-amount {
+  margin-top: 22px; font-family: var(--mono); font-weight: 600; letter-spacing: -0.03em;
+  font-size: clamp(38px, 12vw, 50px); line-height: 1.05; font-variant-numeric: tabular-nums; color: #111827;
+}
+.theme-pay .m-amount .cur { font-weight: 500; }
+.theme-pay .m-concept { margin-top: 8px; font-family: var(--mono); font-size: 16px; color: var(--pay-muted); }
+.theme-pay .m-state { margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 10px; border-radius: 6px; }
+.theme-pay .m-state.ok { background: rgba(58, 86, 196, .10); color: var(--pay-trust); }
+.theme-pay .m-state.wait { background: rgba(174, 226, 232, .45); color: #1F5F6B; }
+.theme-pay .m-state.off { background: #F3F4F6; color: #4B5563; }
+.theme-pay .m-state.bad { background: #FEF2F2; color: var(--pay-danger); }
+
+/* Tabla de detalle: dos columnas con divisor vertical */
+.theme-pay .m-table { border-top: 1px solid var(--line); }
+.theme-pay .m-row { display: grid; grid-template-columns: 44% 56%; min-height: 50px; }
+.theme-pay .m-row + .m-row { border-top: 1px solid var(--line); }
+.theme-pay .m-row > :first-child { padding: 14px 14px; font-size: 15px; color: #1F2937; border-right: 1px solid var(--line); display: flex; align-items: center; }
+.theme-pay .m-row > :last-child {
+  padding: 14px 14px; font-family: var(--mono); font-size: 15px; text-align: right;
+  display: flex; align-items: center; justify-content: flex-end; min-width: 0; overflow-wrap: anywhere;
+}
+.theme-pay .m-row.total > * { font-weight: 700; color: #111827; }
+
+/* Ítems de boleta: fila completa tocable */
+.theme-pay .m-item { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; min-height: 56px; padding-right: 14px; cursor: pointer; }
+.theme-pay .m-item + .m-item { border-top: 1px solid var(--line); }
+.theme-pay .m-item input { width: 22px; height: 22px; margin: 0 auto; accent-color: var(--pay-trust); }
+.theme-pay .m-item .price { font-family: var(--mono); }
+.theme-pay .m-item.is-taken { opacity: .45; cursor: default; }
+.theme-pay .m-section-title { padding: 14px 14px 10px; font-size: 13px; color: var(--pay-muted); border-bottom: 1px solid var(--line); }
+
+/* Correo opcional, plegado */
+.theme-pay .m-more summary { list-style: none; cursor: pointer; padding: 14px 4px; font-size: 14px; color: var(--pay-trust); text-align: center; min-height: 48px; }
+.theme-pay .m-more summary::-webkit-details-marker { display: none; }
+.theme-pay .m-input {
+  width: 100%; height: var(--tap); padding: 0 14px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 16px; /* evita el zoom automático de iOS */ background: #fff; color: #111827;
+}
+.theme-pay .m-input:focus { outline: none; border-color: var(--pay-trust); box-shadow: 0 0 0 3px rgba(58, 86, 196, .15); }
+
+/* CTA fijo al pie, al alcance del pulgar */
+.theme-pay .m-cta-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--pay-bg) 70%, rgba(247, 248, 250, 0));
+}
+.theme-pay .m-cta-bar > * { max-width: 404px; margin: 0 auto; }
+.theme-pay .m-cta {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  height: 58px; border-radius: 12px; border: 0;
+  background: var(--pay-primary); color: #fff; font-size: 18px; font-weight: 600; font-family: var(--sans);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .08s ease, opacity .15s;
+}
+.theme-pay .m-cta:active { transform: scale(.985); }
+.theme-pay .m-cta[disabled], .theme-pay .m-cta[aria-busy="true"] { opacity: .55; }
+.theme-pay .m-cta.ghost { background: #fff; color: #111827; border: 1px solid var(--line); }
+.theme-pay .m-note { font-size: 12px; line-height: 18px; color: var(--pay-muted); text-align: center; padding: 0 8px; }
+
+/* v3.1 ajustes táctiles globales */
+.theme-app a, .theme-app button, .theme-app [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.theme-app button, .theme-app .btn, .theme-app nav a { min-height: 48px; }
+.theme-app input, .theme-app select, .theme-app textarea { font-size: 16px; }
+.theme-app nav.fixed { padding-bottom: env(safe-area-inset-bottom); }
+.theme-app .tabular, .theme-app [class*="monto"] { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.m-state .spin { display:inline-block; animation: mspin 1s linear infinite; }
+@keyframes mspin { to { transform: rotate(360deg); } }
+@media print { .m-cta-bar, .chip-sandbox { display:none !important; } }
+
+/* v3.2 pantallas internas minimalistas */
+.theme-pay .m-head { padding: 2px 2px 0; }
+.theme-pay .m-head h1 { font-size: 20px; font-weight: 600; color: #111827; }
+.theme-pay .m-head p { margin-top: 2px; font-size: 13px; color: var(--pay-muted); }
+.theme-pay .m-label { display: block; font-size: 13px; color: var(--pay-muted); margin: 0 0 6px 2px; }
+.theme-pay .m-form { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.theme-pay .m-input.big { height: 64px; font-family: var(--mono); font-size: 30px; font-weight: 600; text-align: center; }
+.theme-pay select.m-input { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236B7280' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.theme-pay .m-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.theme-pay .m-seg label { display: flex; align-items: center; justify-content: center; min-height: var(--tap); font-size: 15px; cursor: pointer; }
+.theme-pay .m-seg label + label { border-left: 1px solid var(--line); }
+.theme-pay .m-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-pay .m-seg input:checked + span { color: #fff; }
+.theme-pay .m-seg label:has(input:checked) { background: #111827; color: #fff; }
+.theme-pay .m-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-pay .m-btn { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border-radius: 10px; font-size: 15px; font-weight: 600; border: 1px solid var(--line); background: #fff; color: #111827; width: 100%; }
+.theme-pay .m-btn.primary { background: var(--pay-primary); border-color: var(--pay-primary); color: #fff; }
+.theme-pay .m-btn.link { border: 0; background: none; color: var(--pay-trust); font-weight: 500; }
+.theme-pay .m-btn:disabled { opacity: .45; }
+.theme-pay .m-cta.inline { height: 56px; font-size: 17px; }
+.theme-pay .m-list > * + * { border-top: 1px solid var(--line); }
+.theme-pay .m-li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; min-height: 64px; padding: 12px 14px; }
+.theme-pay .m-li .t { font-size: 15px; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-pay .m-li .s { margin-top: 2px; font-family: var(--mono); font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-li .v { font-family: var(--mono); font-size: 15px; font-weight: 600; text-align: right; }
+.theme-pay .m-pill { display: inline-block; margin-top: 4px; font-size: 11px; padding: 3px 7px; border-radius: 5px; }
+.theme-pay .m-pill.ok { background: rgba(58, 86, 196, .10); color: var(--pay-trust); }
+.theme-pay .m-pill.wait { background: rgba(174, 226, 232, .45); color: #1F5F6B; }
+.theme-pay .m-pill.bad { background: #FEF2F2; color: var(--pay-danger); }
+.theme-pay .m-pill.off { background: #F3F4F6; color: #4B5563; }
+.theme-pay .m-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.theme-pay .m-chips a { flex: none; display: flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: #374151; background: #fff; }
+.theme-pay .m-chips a.on { background: #111827; border-color: #111827; color: #fff; }
+.theme-pay .m-search { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.theme-pay .m-qr { display: flex; justify-content: center; padding: 18px; border-bottom: 1px solid var(--line); background: #fff; }
+.theme-pay .m-qr svg { width: 220px; height: 220px; }
+.theme-pay .m-label-sm { font-size: 13px; color: var(--pay-muted); }
+.theme-pay .m-alert { display: block; padding: 14px; border: 1px solid #F3D9A4; background: #FFFBEB; border-radius: 10px; font-size: 14px; color: #92400E; }
+.theme-app header button, .theme-app header a.px-2\.5 { min-height: 40px; display: inline-flex; align-items: center; }
+.theme-pay .m-drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 168px; border: 1.5px dashed var(--line); border-radius: 10px; background: #FAFBFC; color: #374151; text-align: center; cursor: pointer; padding: 16px; }
+.theme-pay .m-drop:active { background: #F3F4F6; }
+.theme-pay .m-drop .t { font-size: 16px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-pay .m-drop .s { font-size: 13px; color: var(--pay-muted); }
+.theme-pay .m-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.theme-pay .m-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #374151; }
+.theme-pay .m-steps li { display: flex; gap: 10px; align-items: center; }
+.theme-pay .m-steps b { flex: none; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.theme-pay .m-search-1 { position: relative; }
+.theme-pay .m-search-1 svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--pay-muted); pointer-events: none; }
+.theme-pay .m-search-1 .m-input { padding-left: 42px; height: 48px; }
+
+/* Menú inferior v2 */
+.theme-pay .m-tabbar {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 20;
+  width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+  background: rgba(255,255,255,.96); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+.theme-pay .m-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; font-size: 11px; color: #9CA3AF; }
+.theme-pay .m-tab.on { color: #111827; font-weight: 600; }
+.theme-pay .m-tab.on svg { stroke-width: 2.1; }
+.theme-pay .m-tab-main { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--pay-primary); min-height: 52px; }
+.theme-pay .m-tab-main svg { width: 48px; height: 48px; padding: 11px; margin-top: -22px; border-radius: 999px; background: var(--pay-primary); color: #fff; box-shadow: 0 6px 16px rgba(200,29,119,.30), 0 0 0 4px #fff; }
+.theme-pay .m-tab-main:active svg { transform: scale(.95); }
+
+/* Boleta por consumo */
+.theme-pay .m-step { display: flex; align-items: center; gap: 10px; padding: 16px 14px 12px; font-size: 16px; font-weight: 600; color: #111827; }
+.theme-pay .m-step b { width: 26px; height: 26px; border-radius: 999px; background: #111827; color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 13px; }
+.theme-pay .m-meta { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 12px; }
+.theme-pay .m-meta span { font-size: 12px; padding: 5px 9px; border-radius: 6px; background: #F3F4F6; color: #4B5563; }
+.theme-pay .m-meta span.ok { background: rgba(58, 86, 196, .10); color: var(--pay-trust); }
+.theme-pay .m-meta span.warn { background: #FFFBEB; color: #92400E; }
+.theme-pay .m-alert.bad { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.theme-pay .m-rtable { border-top: 1px solid var(--line); }
+.theme-pay .m-rrow { display: grid; grid-template-columns: 1fr 104px; gap: 8px; align-items: center; padding: 8px 14px; min-height: 56px; }
+.theme-pay .m-rrow + .m-rrow { border-top: 1px solid var(--line); }
+.theme-pay .m-rrow .s { font-family: var(--mono); font-size: 12px; color: var(--pay-muted); padding-left: 2px; }
+.theme-pay .m-inline-text, .theme-pay .m-inline-num { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 6px 4px; font-size: 16px; background: transparent; color: #111827; }
+.theme-pay .m-inline-num { font-family: var(--mono); text-align: right; }
+.theme-pay .m-inline-text:focus, .theme-pay .m-inline-num:focus { outline: none; border-color: var(--pay-trust); background: #fff; }
+.theme-pay .m-row .m-inline-num { max-width: 120px; padding: 0; }
+.theme-pay .m-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.theme-pay .m-person { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; height: 36px; border-radius: 999px; color: #fff; font-size: 14px; font-weight: 600; }
+.theme-pay .m-person button { width: 28px; height: 28px; min-height: 0; border-radius: 999px; background: rgba(255,255,255,.25); color: #fff; font-size: 16px; line-height: 1; }
+.theme-pay .m-arow { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.theme-pay .m-arow .t { font-size: 15px; color: #111827; }
+.theme-pay .m-arow .s { font-family: var(--mono); font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.theme-pay .m-toggle { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: #4B5563; font-size: 14px; }
+.theme-pay .m-toggle.on { color: #fff; font-weight: 600; }
+.theme-pay .m-pcards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px 12px; }
+.theme-pay .m-pcard { border: 1px solid var(--line); border-top: 4px solid; border-radius: 10px; padding: 12px; min-width: 0; }
+.theme-pay .m-pcard .n { font-size: 15px; font-weight: 600; }
+.theme-pay .m-pcard .a { margin-top: 4px; font-family: var(--mono); font-size: 22px; font-weight: 600; }
+.theme-pay .m-pcard .s { margin-top: 4px; font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-pcard .d { margin-top: 6px; font-size: 12px; color: #4B5563; overflow-wrap: anywhere; }
+.theme-pay .m-check { margin: 0 14px 14px; padding: 12px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.theme-pay .m-check.ok { background: rgba(58, 86, 196, .10); color: var(--pay-trust); }
+.theme-pay .m-check.warn { background: #FFFBEB; color: #92400E; }

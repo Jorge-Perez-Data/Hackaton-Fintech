@@ -37,6 +37,39 @@ class Receptor(models.Model):
         return bool(self.rut and self.banco and self.numero_cuenta and self.alias and self.telefono)
 
 
+class Contacto(models.Model):
+    """Persona con la que el receptor divide cuentas; cada parte de un cobro dividido puede apuntar a uno."""
+
+    receptor = models.ForeignKey(Receptor, on_delete=models.CASCADE, related_name="contactos")
+    nombre = models.CharField(max_length=120)
+    telefono = models.CharField(max_length=24, blank=True, db_index=True)  # +569XXXXXXXX
+    email = models.EmailField(blank=True)
+    # Si el contacto también usa la app, se enlaza a su receptor (para cobrarle por su @alias)
+    receptor_vinculado = models.ForeignKey(
+        Receptor, on_delete=models.SET_NULL, null=True, blank=True, related_name="como_contacto"
+    )
+    favorito = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-favorito", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["receptor", "telefono"],
+                condition=~models.Q(telefono=""),
+                name="contacto_unico_por_telefono",
+            ),
+            models.CheckConstraint(
+                condition=~(models.Q(telefono="") & models.Q(email="")),
+                name="contacto_requiere_telefono_o_email",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} ({self.telefono or self.email})"
+
+
 class SolicitudCobro(models.Model):
     """Modelo central único: soporta cobro 1 a 1, partes iguales y boleta escaneada por ítem."""
 
@@ -44,6 +77,12 @@ class SolicitudCobro(models.Model):
         ("single", "Cobro 1 a 1"),
         ("equal", "Partes iguales"),
         ("receipt", "Boleta escaneada"),
+        ("consumo", "Boleta por consumo"),
+    ]
+    PROPINA_MODO_CHOICES = [
+        ("ninguna", "Sin propina"),
+        ("igual", "En partes iguales"),
+        ("proporcional", "Según lo que consumió cada uno"),
     ]
     ESTADO_CHOICES = [
         ("borrador", "Borrador"),
@@ -63,6 +102,7 @@ class SolicitudCobro(models.Model):
     categoria = models.CharField(max_length=64, default="general")
     subtotal_clp = models.BigIntegerField()
     propina_clp = models.BigIntegerField(default=0)
+    propina_modo = models.CharField(max_length=16, choices=PROPINA_MODO_CHOICES, default="ninguna")
     monto_total_clp = models.BigIntegerField()
     estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="pendiente", db_index=True)
     token_publico = models.CharField(max_length=80, unique=True, db_index=True)
@@ -108,6 +148,7 @@ class Parte(models.Model):
     ]
 
     solicitud = models.ForeignKey(SolicitudCobro, on_delete=models.CASCADE, related_name="partes")
+    contacto = models.ForeignKey("Contacto", on_delete=models.SET_NULL, null=True, blank=True, related_name="partes")
     pagador_alias = models.CharField(max_length=120, default="Pagador")
     pagador_email = models.EmailField(default=default_pagador_email)
     monto_clp = models.BigIntegerField()
@@ -139,6 +180,8 @@ class ItemBoleta(models.Model):
     solicitud = models.ForeignKey(SolicitudCobro, on_delete=models.CASCADE, related_name="items")
     parte = models.ForeignKey(Parte, on_delete=models.SET_NULL, null=True, blank=True, related_name="items")
     descripcion = models.CharField(max_length=200)
+    cantidad = models.PositiveIntegerField(default=1)
+    precio_unitario_clp = models.BigIntegerField(null=True, blank=True)
     monto_clp = models.BigIntegerField()
     estado = models.CharField(max_length=24, choices=ESTADO_CHOICES, default="disponible")
 
@@ -147,6 +190,55 @@ class ItemBoleta(models.Model):
 
     def __str__(self) -> str:
         return f"{self.descripcion} (${self.monto_clp})"
+
+
+class Boleta(models.Model):
+    """Lo que se leyó de la foto. No guardamos la imagen: solo el resultado validado."""
+
+    TIPO_CHOICES = [
+        ("boleta", "Boleta"),
+        ("precuenta", "Pre-cuenta"),
+        ("voucher", "Voucher"),
+        ("otro", "Otro"),
+    ]
+
+    receptor = models.ForeignKey(Receptor, on_delete=models.CASCADE, related_name="boletas")
+    solicitud = models.OneToOneField(SolicitudCobro, on_delete=models.SET_NULL, null=True, blank=True, related_name="boleta")
+    comercio = models.CharField(max_length=120, blank=True)
+    fecha_emision = models.DateField(null=True, blank=True)
+    tipo_documento = models.CharField(max_length=16, choices=TIPO_CHOICES, default="boleta")
+    proveedor_ia = models.CharField(max_length=32, blank=True)  # gemini | anthropic | mock
+    modelo_ia = models.CharField(max_length=64, blank=True)
+    latencia_ms = models.PositiveIntegerField(null=True, blank=True)
+    advertencias = models.JSONField(default=list, blank=True)
+    suma_items_clp = models.BigIntegerField(default=0)
+    propina_leida_clp = models.BigIntegerField(default=0)
+    total_leido_clp = models.BigIntegerField(default=0)
+    suma_cuadrada = models.BooleanField(default=False)
+    alerta_prompt_injection = models.BooleanField(default=False)
+    extraccion_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Boleta {self.comercio or 'sin nombre'} (${self.total_leido_clp})"
+
+
+class AsignacionItem(models.Model):
+    """Quién consumió qué: un ítem compartido se reparte entre varias partes."""
+
+    item = models.ForeignKey(ItemBoleta, on_delete=models.CASCADE, related_name="asignaciones")
+    parte = models.ForeignKey(Parte, on_delete=models.CASCADE, related_name="asignaciones")
+    monto_asignado_clp = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["item", "parte"], name="asignacion_item_parte_unica")]
+
+    def __str__(self) -> str:
+        return f"{self.item.descripcion} → {self.parte.pagador_alias} (${self.monto_asignado_clp})"
 
 
 class EventoPago(models.Model):

@@ -34,13 +34,13 @@ def derive_code_prefix(name: str) -> str:
 # ============================================================================
 # ÚNICO LUGAR DONDE DEFINIR EL NOMBRE DEL PROYECTO
 # ============================================================================
-APP_NAME: str = os.environ.get("APP_NAME", "AlTiro").strip() or "AlTiro"
+APP_NAME: str = os.environ.get("APP_NAME", "SD Pay").strip() or "SD Pay"
 APP_TAGLINE: str = os.environ.get("APP_TAGLINE", "Cobros y Pagos").strip()
 APP_SUBTITLE: str = os.environ.get("APP_SUBTITLE", "Cobros sobre Payku").strip()
 
 # Valores derivados automáticamente desde APP_NAME (opcionalmente sobreescribibles en .env)
 APP_SLUG: str = os.environ.get("APP_SLUG", "").strip() or derive_slug(APP_NAME)
-APP_INITIALS: str = os.environ.get("APP_INITIALS", "").strip() or derive_initials(APP_NAME)
+APP_INITIALS: str = os.environ.get("APP_INITIALS", "").strip() or ("SD" if APP_NAME == "SD Pay" else derive_initials(APP_NAME))
 APP_CODE_PREFIX: str = os.environ.get("APP_CODE_PREFIX", "").strip() or derive_code_prefix(APP_NAME)
 APP_DOMAIN: str = os.environ.get("APP_DOMAIN", "").strip() or f"{APP_SLUG}.cl"
 

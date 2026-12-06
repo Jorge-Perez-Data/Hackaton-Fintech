@@ -1,63 +1,141 @@
-{% extends "base.html" %}
+{% extends "pay/base_pay.html" %}
 {% load clp %}
-{% block title %}Pagar — {{ cobro.concepto }} — {{ APP_NAME }}{% endblock %}
-{% block content %}
-<div class="space-y-4">
-  <div class="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between">
-    <div>
-      <div class="text-xs text-[#64748B]">Cobro de {{ cobro.receptor.user.get_full_name|default:cobro.receptor.alias }} · sin cuenta</div>
-      <h1 class="text-base font-semibold text-[#0F172A]">{{ cobro.concepto }}</h1>
-    </div>
-    <span class="px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#047857] text-xs font-medium">Verificado</span>
+{% block title %}{{ cobro.concepto }} · @{{ cobro.receptor.alias }}{% endblock %}
+
+{% block pay_content %}
+{% with r=cobro.receptor cerrado=cobro.esta_vencida %}
+<form method="post" id="pay-form" class="contents">
+{% csrf_token %}
+<section class="m-card">
+  <div class="m-hero">
+    {% include "pay/components/perfil.html" with receptor=r %}
+
+    {% if cobro.estado == "pagada" %}
+      <div class="m-amount">{{ cobro.monto_total_clp|clp }} <span class="cur">CLP</span></div>
+      <div class="m-concept">{{ cobro.concepto }}</div>
+      <div class="m-state ok">✓ Pagado · confirmado por Payku</div>
+    {% elif cobro.estado == "vencida" or cerrado or cobro.estado == "cancelada" or cobro.estado == "reembolsada" %}
+      <div class="m-amount" style="color:#9CA3AF">{{ cobro.monto_pendiente_clp|clp }} <span class="cur">CLP</span></div>
+      <div class="m-concept">{{ cobro.concepto }}</div>
+      <div class="m-state off">{% if cobro.estado == "cancelada" %}Cobro cancelado{% elif cobro.estado == "reembolsada" %}Cobro reembolsado{% else %}Este cobro venció{% endif %}</div>
+    {% else %}
+      <div class="m-amount" id="monto-total">{% if cobro.modo == "receipt" or cobro.modo == "consumo" %}$0{% else %}{{ cobro.monto_pendiente_clp|clp }}{% endif %} <span class="cur">CLP</span></div>
+      <div class="m-concept">{{ cobro.concepto }}</div>
+      {% if cobro.estado == "parcial" %}<div class="m-state wait">Pagado {{ cobro.monto_pagado_clp|clp }} de {{ cobro.monto_total_clp|clp }}</div>{% endif %}
+    {% endif %}
   </div>
 
-  {% if cobro.estado == "pagada" %}
-    <div class="rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] p-5 text-center text-xs text-[#065F46]">
-      <div class="text-base font-semibold">Cobro pagado al 100%</div>
-      <p class="mt-1">Todos los pagos ya fueron confirmados con Payku.</p>
+  {% if cobro.estado != "pagada" and cobro.estado != "vencida" and cobro.estado != "cancelada" and cobro.estado != "reembolsada" and not cerrado %}
+    {% if cobro.modo == "receipt" %}
+      <div class="m-table">
+        <div class="m-section-title">Marca lo que consumiste</div>
+        {% for it in cobro.items.all %}
+          <label class="m-item {% if it.estado != 'disponible' %}is-taken{% endif %}">
+            <input type="checkbox" name="item_ids" value="{{ it.id }}" data-monto="{{ it.monto_clp }}" {% if it.estado != 'disponible' %}disabled{% endif %} />
+            <span>{{ it.descripcion }}{% if it.estado != 'disponible' %} · pagado{% endif %}</span>
+            <span class="price">{{ it.monto_clp|clp }}</span>
+          </label>
+        {% endfor %}
+        <label class="m-item">
+          <input type="checkbox" name="incluir_propina_10" id="propina" checked />
+          <span>Propina 10%</span>
+          <span class="price" id="propina-monto">$0</span>
+        </label>
+      </div>
+    {% elif cobro.modo == "consumo" %}
+      <div class="m-table">
+        <div class="m-section-title">¿Quién eres?</div>
+        {% for p in cobro.partes.all %}
+          {% if p.estado == "pendiente" or p.estado == "rechazada" %}
+          <label class="m-item">
+            <input type="radio" name="parte_id" value="{{ p.id }}" data-monto="{{ p.monto_clp }}" {% if parte_sel == p.id %}checked{% endif %} />
+            <span>{{ p.pagador_alias }}</span>
+            <span class="price">{{ p.monto_clp|clp }}</span>
+          </label>
+          {% else %}
+          <label class="m-item is-taken">
+            <input type="radio" disabled />
+            <span>{{ p.pagador_alias }} · {% if p.estado == "pagada" %}pagó{% else %}pagando{% endif %}</span>
+            <span class="price">{{ p.monto_clp|clp }}</span>
+          </label>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="m-table">
+      <div class="m-row"><span>Método de pago</span><span>Lo eliges en Payku</span></div>
+      <div class="m-row"><span>Destinatario</span><span>@{{ r.alias }}</span></div>
+      <div class="m-row"><span>Comisión</span><span>$0 CLP</span></div>
+      <div class="m-row"><span>Vence</span><span>{{ cobro.vence_en|date:"H:i" }}</span></div>
+      <div class="m-row total"><span>Total a pagar</span><span id="monto-fila">{% if cobro.modo == "receipt" or cobro.modo == "consumo" %}$0{% else %}{{ cobro.monto_pendiente_clp|clp }}{% endif %} CLP</span></div>
     </div>
   {% else %}
-    <form method="post" class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3.5 shadow-sm">
-      {% csrf_token %}
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="block text-xs text-[#475569] mb-1">Tu nombre</label>
-          <input name="pagador_alias" required value="Matías" class="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs text-[#475569] mb-1">Correo comprobante</label>
-          <input name="pagador_email" type="email" required value="matias@demo.cl" class="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm" />
-        </div>
-      </div>
-
-      {% if cobro.modo == "receipt" %}
-        <div class="space-y-2">
-          <div class="text-xs font-semibold text-[#0F172A]">Marca tus ítems</div>
-          {% for it in cobro.items.all %}
-            <label class="flex items-center justify-between p-2.5 rounded-xl border text-xs {% if it.estado != 'disponible' %}bg-[#F8FAFC] opacity-60{% else %}bg-white border-[#E2E8F0]{% endif %}">
-              <span class="flex items-center gap-2">
-                <input type="checkbox" name="item_ids" value="{{ it.id }}" {% if it.estado != 'disponible' %}disabled{% endif %} class="w-4 h-4 accent-[#1D4ED8]" />
-                <span>{{ it.descripcion }} {% if it.estado != 'disponible' %}({{ it.estado }}){% endif %}</span>
-              </span>
-              <span class="font-semibold tabular-nums">{{ it.monto_clp|clp }}</span>
-            </label>
-          {% endfor %}
-          <label class="flex items-center gap-2 text-xs pt-1">
-            <input type="checkbox" name="incluir_propina_10" checked class="w-4 h-4 accent-[#1D4ED8]" />
-            <span>Agregar propina sugerida (10%)</span>
-          </label>
-        </div>
-      {% else %}
-        <div class="rounded-xl bg-[#F8FAFC] p-3 text-center">
-          <div class="text-xs text-[#64748B]">Total a pagar</div>
-          <div class="text-2xl font-bold tabular-nums text-[#1D4ED8]">{{ cobro.monto_pendiente_clp|clp }}</div>
-        </div>
-      {% endif %}
-
-      <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1D4ED8] text-white text-sm font-semibold">
-        Pagar con Payku
-      </button>
-    </form>
+    <div class="m-table">
+      <div class="m-row"><span>Destinatario</span><span>@{{ r.alias }}</span></div>
+      <div class="m-row"><span>Código</span><span>{{ cobro.codigo }}</span></div>
+    </div>
   {% endif %}
-</div>
+</section>
+
+{% if cobro.estado != "pagada" and cobro.estado != "vencida" and cobro.estado != "cancelada" and cobro.estado != "reembolsada" and not cerrado %}
+  <details class="m-more">
+    <summary>Recibir comprobante por correo</summary>
+    <input class="m-input" name="pagador_email" type="email" autocomplete="email" inputmode="email" placeholder="tu@correo.cl" />
+  </details>
+  <div class="m-cta-bar"><div><button type="submit" class="m-cta" id="pay-btn">Pagar ahora</button></div></div>
+{% elif cobro.estado != "pagada" %}
+  <p class="m-note">Pídele a @{{ r.alias }} un nuevo link o QR.</p>
+{% endif %}
+</form>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    var form = document.getElementById("pay-form");
+    var btn = document.getElementById("pay-btn");
+    if (!form || !btn) return;
+    var clp = function (n) { return "$" + Math.round(n).toLocaleString("es-CL"); };
+
+    // Boleta: total en vivo según ítems marcados (+10% opcional)
+    var items = form.querySelectorAll('input[name="item_ids"]');
+    if (items.length) {
+      var propina = document.getElementById("propina");
+      var recalc = function () {
+        var sub = 0;
+        items.forEach(function (i) { if (i.checked) sub += parseInt(i.dataset.monto, 10); });
+        var tip = propina && propina.checked ? Math.round(sub * 0.10) : 0;
+        document.getElementById("propina-monto").textContent = clp(tip);
+        document.getElementById("monto-total").firstChild.textContent = clp(sub + tip) + " ";
+        document.getElementById("monto-fila").textContent = clp(sub + tip) + " CLP";
+        btn.disabled = sub === 0;
+      };
+      form.addEventListener("change", recalc);
+      recalc();
+    }
+
+    // Boleta por consumo: cada persona elige su parte
+    var partes = form.querySelectorAll('input[name="parte_id"]');
+    if (partes.length) {
+      var pick = function () {
+        var sel = form.querySelector('input[name="parte_id"]:checked');
+        var m = sel ? parseInt(sel.dataset.monto, 10) : 0;
+        document.getElementById("monto-total").firstChild.textContent = clp(m) + " ";
+        document.getElementById("monto-fila").textContent = clp(m) + " CLP";
+        btn.disabled = !sel;
+      };
+      form.addEventListener("change", pick);
+      pick();
+    }
+
+    // Un solo envío por toque (evita transacciones duplicadas)
+    form.addEventListener("submit", function () {
+      btn.setAttribute("aria-busy", "true");
+      btn.disabled = true;
+      btn.textContent = "Abriendo Payku…";
+    });
+  })();
+</script>
 {% endblock %}

@@ -31,3 +31,12 @@ class ItemBoletaAdmin(admin.ModelAdmin):
 class EventoPagoAdmin(admin.ModelAdmin):
     list_display = ("origen", "parte", "estado_reportado", "provider_event_key", "created_at")
     list_filter = ("origen", "estado_reportado")
+
+
+from cobros.models import Contacto  # noqa: E402
+
+
+@admin.register(Contacto)
+class ContactoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "telefono", "email", "receptor", "favorito")
+    search_fields = ("nombre", "telefono", "email")

@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from cobros.models import EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
+from cobros.models import Contacto, EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
 from cobros.providers.base import PaymentProvider, PaymentProviderError
 from cobros.providers.payku import get_payment_provider
 from cobros.supabase_sync import (
@@ -37,6 +37,7 @@ def crear_solicitud_cobro(
     idempotency_key: str | None = None,
     origen: str | None = None,
     boleta_meta: dict | None = None,
+    contactos: list[Contacto] | None = None,
 ) -> SolicitudCobro:
     if idempotency_key:
         existing = SolicitudCobro.objects.filter(idempotency_key=idempotency_key).first()
@@ -89,6 +90,22 @@ def crear_solicitud_cobro(
                     monto_clp=int(it["monto_clp"]),
                     estado="disponible",
                 )
+        elif modo == "equal" and contactos:
+            # Una parte por contacto: así cada persona recibe su propio link de cobro
+            if any(c.receptor_id != receptor.id for c in contactos):
+                raise DomainError("Solo puedes dividir con tus propios contactos.")
+            n = len(contactos)
+            base = total // n
+            rem = total - (base * n)
+            for idx, c in enumerate(contactos):
+                Parte.objects.create(
+                    solicitud=sol,
+                    contacto=c,
+                    pagador_alias=c.nombre[:120],
+                    pagador_email=c.email or settings.DEFAULT_PAGADOR_EMAIL,
+                    monto_clp=base + (rem if idx == n - 1 else 0),
+                    estado="pendiente",
+                )
         elif modo == "equal":
             n = max(2, int(cantidad_pagadores))
             base = total // n
@@ -128,6 +145,7 @@ def iniciar_pago_publico(
     pagador_email: str,
     item_ids: list[int] | None = None,
     incluir_propina_10: bool = False,
+    parte_id: int | None = None,
     provider: PaymentProvider | None = None,
 ) -> Parte:
     provider = provider or get_payment_provider()
@@ -165,11 +183,16 @@ def iniciar_pago_publico(
                 it.parte = parte
                 it.save(update_fields=["estado", "parte"])
         else:
-            parte = (
-                Parte.objects.select_for_update()
-                .filter(solicitud=solicitud, estado__in=["pendiente", "rechazada"])
-                .first()
-            )
+            libres = Parte.objects.select_for_update().filter(solicitud=solicitud, estado__in=["pendiente", "rechazada"])
+            if solicitud.modo == "consumo":
+                # Cada persona tiene un monto distinto: debe elegir la suya
+                if not parte_id:
+                    raise DomainError("Elige tu nombre para ver cuánto te toca.")
+                parte = libres.filter(id=parte_id).first()
+                if not parte:
+                    raise DomainError("Esa parte ya fue pagada o no pertenece a este cobro.")
+            else:
+                parte = libres.first()
             if not parte:
                 raise DomainError("No quedan partes pendientes en este cobro.")
             parte.pagador_alias = pagador_alias.strip() or parte.pagador_alias
@@ -282,3 +305,29 @@ def verificar_y_aplicar_estado_parte(
         detalle={"codigo": sol.codigo, "parte_id": locked.id, "estado": locked.estado, "origen": origen},
     )
     return locked
+
+
+def guardar_contacto(
+    *, receptor: Receptor, nombre: str, telefono: str = "", email: str = "", favorito: bool = False
+) -> Contacto:
+    """Crea o actualiza un contacto (único por teléfono) y lo enlaza si esa persona ya usa la app."""
+    from cobros.utils import normalize_phone
+
+    nombre = (nombre or "").strip()[:120]
+    telefono = normalize_phone(telefono) if telefono else ""
+    email = (email or "").strip().lower()
+    if not nombre:
+        raise DomainError("El contacto necesita un nombre.")
+    if not telefono and not email:
+        raise DomainError("Agrega al menos un teléfono o un correo.")
+
+    contacto = Contacto.objects.filter(receptor=receptor, telefono=telefono).first() if telefono else None
+    contacto = contacto or Contacto(receptor=receptor)
+    contacto.nombre, contacto.telefono, contacto.email, contacto.favorito = nombre, telefono, email, favorito
+    vinculado = Receptor.objects.filter(telefono=telefono).exclude(pk=receptor.pk).first() if telefono else None
+    contacto.receptor_vinculado = vinculado
+    contacto.save()
+    from cobros.supabase_sync import sync_contacto
+
+    sync_contacto(contacto)
+    return contacto
