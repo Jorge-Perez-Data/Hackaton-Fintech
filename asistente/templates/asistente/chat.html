@@ -12,8 +12,19 @@
 <div class="m-pills" id="sugs">
   {% for s in sugerencias %}<button type="button" class="m-toggle sug">{{ s }}</button>{% endfor %}
 </div>
+<div class="m-voz" id="vozOpts">
+  <label class="m-voz-check"><input type="checkbox" id="leerChk" /> Leer respuestas en voz alta</label>
+  <label class="m-voz-vel" id="velWrap" hidden>Velocidad
+    <select id="velSel" class="m-voz-sel" aria-label="Velocidad de la voz">
+      <option value="rapida">Rápida</option>
+      <option value="es">Pausada</option>
+    </select>
+  </label>
+  <button type="button" id="callarBtn" class="m-voz-stop" hidden>Detener voz</button>
+</div>
 <form id="chatForm" class="m-chatbar" autocomplete="off">
-  <input id="chatInput" class="m-input" maxlength="1000" placeholder="Escribe tu pregunta" enterkeyhint="send" aria-label="Pregunta" />
+  <button id="micBtn" type="button" class="m-mic" aria-label="Hablar" title="Toca para hablar, vuelve a tocar para enviar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <input id="chatInput" class="m-input" maxlength="1000" placeholder="Escribe o toca el micrófono" enterkeyhint="send" aria-label="Pregunta" />
   <button id="chatSend" type="submit" class="m-send" aria-label="Enviar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 </form>
 {% endif %}
@@ -25,6 +36,8 @@
 (function () {
   const chat = document.getElementById("chat"), form = document.getElementById("chatForm");
   const input = document.getElementById("chatInput"), send = document.getElementById("chatSend");
+  const mic = document.getElementById("micBtn"), leerChk = document.getElementById("leerChk");
+  const velSel = document.getElementById("velSel"), velWrap = document.getElementById("velWrap"), callar = document.getElementById("callarBtn");
   const csrf = document.querySelector("[name=csrfmiddlewaretoken]")?.value || (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || "";
   const TOOLS = {
     saldo_wallet: "Revisando tu saldo…", resumen_ventas: "Sumando tus ventas…", ver_transaccion: "Buscando el pago…",
@@ -33,17 +46,45 @@
   };
   const add = (cls, text) => { const d = document.createElement("div"); d.className = "m-msg " + cls; d.textContent = text; chat.append(d); d.scrollIntoView({ block: "end" }); return d; };
 
+  // Preferencias de voz (se recuerdan en este celular)
+  leerChk.checked = localStorage.getItem("asis.leer") === "1";
+  velSel.value = localStorage.getItem("asis.vel") || "rapida";
+  const syncVoz = () => { velWrap.hidden = !leerChk.checked; localStorage.setItem("asis.leer", leerChk.checked ? "1" : "0"); localStorage.setItem("asis.vel", velSel.value); };
+  leerChk.addEventListener("change", () => { syncVoz(); if (!leerChk.checked) pararVoz(); });
+  velSel.addEventListener("change", syncVoz);
+  syncVoz();
+
+  // Audio en streaming: cada pedazo PCM16 (24 kHz) se encola justo donde termina el anterior
+  let ctx = null, t = 0, fuentes = [];
+  const audioCtx = () => { if (!ctx || ctx.state === "closed") ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); return ctx; };
+  function tocar(b64, rate) {
+    const c = audioCtx(), bin = atob(b64), n = bin.length >> 1;
+    if (!n) return;
+    const buf = c.createBuffer(1, n, rate || 24000), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+    const src = c.createBufferSource();
+    src.buffer = buf; src.connect(c.destination);
+    t = Math.max(t, c.currentTime + 0.05); src.start(t); t += buf.duration;
+    fuentes.push(src); callar.hidden = false;
+    src.onended = () => { fuentes = fuentes.filter((f) => f !== src); if (!fuentes.length) callar.hidden = true; };
+  }
+  function pararVoz() { fuentes.forEach((f) => { try { f.stop(); } catch (_) {} }); fuentes = []; t = 0; callar.hidden = true; }
+  callar.addEventListener("click", pararVoz);
+
   async function ask(q) {
     q = q.trim();
     if (!q || send.disabled) return;
+    pararVoz();
+    const voz = leerChk.checked ? velSel.value : null;
+    if (voz) audioCtx();  // se crea dentro del gesto del usuario (requisito de iPhone)
     document.getElementById("sugs").style.display = "none";
     add("me", q);
-    input.value = ""; send.disabled = true;
+    input.value = ""; send.disabled = true; mic.disabled = true;
     const bot = add("bot wait", "Pensando…");
     let text = "";
     try {
       const res = await fetch("{% url 'asistente:stream' %}", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf }, body: JSON.stringify({ message: q }),
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf }, body: JSON.stringify({ message: q, voz }),
       });
       if (!res.ok || !res.body) throw new Error();
       const reader = res.body.getReader(), dec = new TextDecoder();
@@ -56,18 +97,55 @@
         for (const p of parts) {
           if (!p.startsWith("data:")) continue;
           let ev; try { ev = JSON.parse(p.slice(5)); } catch (_) { continue; }
-          if (ev.type === "tool") { bot.textContent = TOOLS[ev.content] || "Consultando…"; }
+          if (ev.type === "tool") { if (!text) bot.textContent = TOOLS[ev.content] || "Consultando…"; }
           else if (ev.type === "token") { text += ev.content || ""; bot.classList.remove("wait"); bot.textContent = text; bot.scrollIntoView({ block: "end" }); }
+          else if (ev.type === "audio") { if (leerChk.checked) tocar(ev.audio, ev.sample_rate); }
+          else if (ev.type === "audio_error") { const n = add("bot wait", "No pude leerlo en voz alta: " + (ev.error || "la voz falló") + "."); n.classList.add("small"); }
           else if (ev.type === "error") { bot.className = "m-msg bot err"; bot.textContent = ev.error || "Algo falló."; }
         }
       }
       if (!text && !bot.classList.contains("err")) { bot.classList.remove("wait"); bot.textContent = "No obtuve respuesta. Intenta de nuevo."; }
     } catch (_) {
       bot.className = "m-msg bot err"; bot.textContent = "No pude hablar con el asistente.";
-    } finally { send.disabled = false; input.focus(); }
+    } finally { send.disabled = false; mic.disabled = false; }
   }
   form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
   document.querySelectorAll(".sug").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+
+  // Micrófono: toca para hablar, vuelve a tocar para enviar. Se transcribe y se pregunta solo.
+  let rec = null, partes = [], stream = null;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { mic.hidden = true; form.classList.add("sin-mic"); }
+  async function empezar() {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (_) { add("bot err", "Necesito permiso para usar el micrófono. Actívalo en los ajustes del navegador."); return; }
+    pararVoz(); audioCtx();
+    const tipo = ["audio/webm", "audio/mp4", "audio/ogg"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+    rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined); partes = [];
+    rec.ondataavailable = (e) => e.data.size && partes.push(e.data);
+    rec.onstop = enviarAudio;
+    rec.start();
+    mic.classList.add("rec"); mic.setAttribute("aria-label", "Terminar y enviar");
+    input.value = ""; input.placeholder = "Escuchando… toca de nuevo para enviar"; input.disabled = true;
+  }
+  async function enviarAudio() {
+    stream.getTracks().forEach((tr) => tr.stop());
+    mic.classList.remove("rec"); mic.classList.add("busy"); mic.disabled = true; mic.setAttribute("aria-label", "Hablar");
+    input.placeholder = "Transcribiendo…";
+    const tipo = rec.mimeType || "audio/webm", ext = tipo.includes("mp4") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm";
+    const fd = new FormData();
+    fd.append("audio", new Blob(partes, { type: tipo }), "voz." + ext);
+    let texto = "";
+    try {
+      const r = await fetch("{% url 'asistente:transcribir' %}", { method: "POST", headers: { "X-CSRFToken": csrf }, body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No pude transcribir el audio.");
+      texto = (d.texto || "").trim();
+      if (!texto) throw new Error("No se escuchó nada. Intenta de nuevo.");
+    } catch (e) { add("bot err", e.message); }
+    finally { mic.classList.remove("busy"); mic.disabled = false; input.disabled = false; input.placeholder = "Escribe o toca el micrófono"; rec = null; }
+    if (texto) ask(texto);
+  }
+  mic.addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else empezar(); });
 })();
 </script>
 {% endif %}
