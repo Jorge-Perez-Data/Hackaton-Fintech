@@ -14,6 +14,7 @@ import secrets
 from functools import wraps
 
 from django.conf import settings
+from django.core import signing
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -22,11 +23,22 @@ from django.views.decorators.http import require_http_methods
 
 from boletas.parser import OCRError, scan_receipt_image
 from cobros.consumo import RepartoError, crear_cobro_por_consumo
-from cobros.models import LlaveApi, SolicitudCobro
+import unicodedata
+
+from cobros.models import Contacto, LlaveApi, Receptor, SolicitudCobro
 from cobros.services import DomainError, cancelar_solicitud, crear_solicitud_cobro, vencer_cobros_de
 
 MAX_FOTO_BYTES = 25 * 1024 * 1024  # igual que la pantalla de boletas
 PREFIJO = "sdp_"
+PREFIJO_CHAT = "sdpt_"
+SALT_CHAT = "sdpay.api.chat"
+TTL_CHAT_SEG = 60 * 60  # el token del chat de la app vive una hora
+
+
+def token_chat(receptor) -> str:
+    """Token temporal y firmado para que el agente del chat actúe por este receptor durante la conversación.
+    No se guarda en la base: vence solo. No sirve para cancelar cobros."""
+    return PREFIJO_CHAT + signing.dumps({"r": receptor.pk}, salt=SALT_CHAT, compress=True)
 ESTADOS_ABIERTOS = ["propuesta", "pendiente", "parcial"]
 
 
@@ -50,6 +62,17 @@ def con_llave(vista):
     def envoltura(request, *args, **kwargs):
         auth = request.headers.get("Authorization", "")
         llave = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        request.via_chat = False
+        if llave.startswith(PREFIJO_CHAT):
+            try:
+                rid = signing.loads(llave[len(PREFIJO_CHAT):], salt=SALT_CHAT, max_age=TTL_CHAT_SEG)["r"]
+            except (signing.BadSignature, KeyError, TypeError):
+                return _error("La sesión del chat venció. Recarga el asistente.", 401)
+            receptor = Receptor.objects.select_related("user").filter(pk=rid).first()
+            if receptor is None or not receptor.user.is_active:
+                return _error("La sesión del chat venció. Recarga el asistente.", 401)
+            request.receptor, request.via_chat = receptor, True
+            return vista(request, *args, **kwargs)
         obj = None
         if llave.startswith(PREFIJO):
             obj = LlaveApi.objects.select_related("receptor__user").filter(hash=hash_llave(llave), revocada=False).first()
@@ -59,6 +82,38 @@ def con_llave(vista):
         request.receptor = obj.receptor
         return vista(request, *args, **kwargs)
     return envoltura
+
+
+def _norm(texto: str) -> str:
+    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
+    return " ".join(t.replace("@", " ").split())
+
+
+ES_YO = {"yo", "me", "mi", "yo mismo", "yo misma"}
+
+
+def resolver_personas(receptor, personas: list, omitir: set | None = None) -> list:
+    """Cada nombre se busca en los contactos del receptor: nombre completo, luego primer nombre o
+    inicio del nombre si hay uno solo que calce. Si hay más de uno, pide precisar (el asistente pregunta)."""
+    contactos = list(Contacto.objects.filter(receptor=receptor))
+    salida = []
+    for k, nombre in enumerate(personas):
+        n = _norm(nombre)
+        if (omitir and k in omitir) or not n or n in ES_YO:
+            salida.append(None)
+            continue
+        exactos = [c for c in contactos if _norm(c.nombre) == n]
+        cands = exactos or [c for c in contactos if _norm(c.nombre).split(" ")[0] == n.split(" ")[0] and
+                            all(p in _norm(c.nombre).split(" ") for p in n.split(" "))]
+        cands = cands or [c for c in contactos if _norm(c.nombre).startswith(n)]
+        if len(cands) > 1:
+            favs = [c for c in cands if c.favorito]
+            if len(favs) == 1:
+                cands = favs
+            else:
+                raise DomainError(f"«{nombre}» calza con varios contactos: {', '.join(c.nombre for c in cands)}. ¿Cuál es?")
+        salida.append(cands[0] if cands else None)
+    return salida
 
 
 def _json(request) -> dict:
@@ -94,7 +149,7 @@ def _cobro(request, c: SolicitudCobro, detalle: bool = False) -> dict:
         out["link_pago"] = c.public_pay_url + "/"
     if detalle:
         out["personas"] = [
-            {"nombre": p.pagador_alias, "monto_clp": p.monto_clp, "estado": p.estado,
+            {"nombre": p.pagador_alias, "monto_clp": p.monto_clp, "estado": p.estado, "es_contacto": bool(p.contacto_id),
              **({"link_pago": f"{c.public_pay_url}/?parte={p.id}"} if c.estado in ("pendiente", "parcial") and c.modo != "single" else {})}
             for p in c.partes.all()
         ]
@@ -119,7 +174,13 @@ def yo_view(request):
 @require_http_methods(["GET"])
 @con_llave
 def contactos_view(request):
-    return JsonResponse({"contactos": [{"id": c.id, "nombre": c.nombre} for c in request.receptor.contactos.all()]})
+    """Contactos del receptor: base para saber a quién cobrarle. No expone teléfonos ni correos."""
+    qs = request.receptor.contactos.all()
+    q = _norm(request.GET.get("q", ""))
+    lista = [c for c in qs if not q or q in _norm(c.nombre)]
+    return JsonResponse({"contactos": [{"id": c.id, "nombre": c.nombre, "favorito": c.favorito,
+                                        "tiene_telefono": bool(c.telefono), "tiene_correo": bool(c.email),
+                                        "usa_sdpay": bool(c.receptor_vinculado_id)} for c in lista]})
 
 
 @require_http_methods(["POST"])
@@ -151,9 +212,13 @@ def escanear_view(request):
         return _error(str(exc))
     except OCRError as exc:
         return _error(str(exc), 422, reintentar_foto=bool(exc.reintentar_foto), consejos=exc.consejos or [])
+    return JsonResponse(resumen_lectura(lectura))
+
+
+def resumen_lectura(lectura: dict) -> dict:
     items = [{"indice": k, "descripcion": i.get("descripcion"), "cantidad": i.get("cantidad"),
               "monto_clp": i.get("monto_clp")} for k, i in enumerate(lectura.get("items") or [])]
-    return JsonResponse({
+    return {
         "comercio": lectura.get("comercio"),
         "fecha_emision": lectura.get("fecha_emision"),
         "items": items,
@@ -168,7 +233,7 @@ def escanear_view(request):
         # Para dividir: reenvía esta lectura en POST /cobros/dividir-boleta/
         "lectura": {k: lectura.get(k) for k in ("comercio", "fecha_emision", "tipo_documento", "provider_usado", "modelo",
                                                "total_clp", "propina_sugerida_clp", "suma_cuadrada", "alerta_prompt_injection")},
-    })
+    }
 
 
 @require_http_methods(["GET", "POST"])
@@ -191,6 +256,7 @@ def cobros_view(request):
         personas = data.get("personas") or []
         if not isinstance(personas, list):
             raise DomainError("`personas` debe ser una lista.")
+        contactos = resolver_personas(r, personas)
         sol = crear_solicitud_cobro(
             receptor=r,
             concepto=str(data.get("concepto") or "").strip() or "Cobro",
@@ -203,9 +269,12 @@ def cobros_view(request):
             idempotency_key=(f"api:{r.id}:{data['idempotency_key']}"[:64] if data.get("idempotency_key") else None),
         )
         if personas and sol.modo == "equal":
-            for p, nombre in zip(sol.partes.order_by("id"), personas):
-                p.pagador_alias = str(nombre).strip()[:120] or p.pagador_alias
-                p.save(update_fields=["pagador_alias"])
+            for p, nombre, c in zip(sol.partes.order_by("id"), personas, contactos):
+                p.pagador_alias = (c.nombre if c else str(nombre).strip())[:120] or p.pagador_alias
+                p.contacto = c
+                if c and c.email:
+                    p.pagador_email = c.email
+                p.save(update_fields=["pagador_alias", "contacto", "pagador_email"])
     except (DomainError, ValueError, TypeError) as exc:
         return _error(str(exc) if isinstance(exc, DomainError) else "Datos inválidos: revisa monto_clp y personas.")
     return JsonResponse(_cobro(request, sol, detalle=True), status=201)
@@ -217,15 +286,22 @@ def dividir_boleta_view(request):
     """Ítems + personas + quién consumió qué → cobro dividido en estado propuesta."""
     try:
         data = _json(request)
+        personas = data.get("personas") or []
+        ids = data.get("contacto_ids") or []
+        if not ids and isinstance(personas, list):
+            yo = {int(data["yo_index"])} if str(data.get("yo_index", "")).lstrip("-").isdigit() else set()
+            encontrados = resolver_personas(request.receptor, personas, omitir=yo)
+            ids = [c.id if c else None for c in encontrados]
+            personas = [c.nombre if c else p for c, p in zip(encontrados, personas)]
         sol = crear_cobro_por_consumo(
             receptor=request.receptor,
             concepto=str(data.get("concepto") or "Boleta compartida"),
             items_raw=data.get("items") or [],
-            personas=data.get("personas") or [],
+            personas=personas,
             asignaciones=data.get("asignaciones") or [],
             propina_clp=int(data.get("propina_clp") or 0),
             propina_modo=str(data.get("propina_modo") or "ninguna"),
-            contacto_ids=data.get("contacto_ids") or [],
+            contacto_ids=ids,
             yo_index=data.get("yo_index"),
             lectura=data.get("lectura") if isinstance(data.get("lectura"), dict) else None,
             estado_inicial="propuesta",
@@ -252,6 +328,8 @@ def cobro_view(request, solicitud_id: int):
 @require_http_methods(["POST"])
 @con_llave
 def cancelar_view(request, solicitud_id: int):
+    if request.via_chat:
+        return _error("Desde el chat no se cancelan cobros: hazlo en la app.", 403)
     c = SolicitudCobro.objects.filter(pk=solicitud_id, receptor=request.receptor).first()
     if c is None:
         return _error("No existe ese cobro.", 404)

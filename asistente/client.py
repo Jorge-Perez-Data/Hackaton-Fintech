@@ -73,10 +73,13 @@ def transcribir(audio: bytes, nombre: str, content_type: str, idioma: str = "spa
     raise ChatbotError("El asistente rechazó las credenciales.")
 
 
-def stream(mensaje: str, user_id: str, voz: str | None = None):
-    """Reenvía los eventos SSE del chatbot (start, tool, token, card, end, error).
-    Con voz, usa /chat/stream-voz y además llegan eventos audio (PCM16 24 kHz) y audio_error."""
+def stream(mensaje: str, user_id: str, voz: str | None = None, sdpay_token: str = ""):
+    """Reenvía los eventos SSE del chatbot (start, tool, token, card, cobro, end, error).
+    Con voz, usa /chat/stream-voz y además llegan eventos audio (PCM16 24 kHz) y audio_error.
+    sdpay_token: token temporal para que el agente prepare cobros en SD Pay a nombre de este usuario."""
     payload = {"message": mensaje, "user_id": user_id}
+    if sdpay_token:
+        payload["sdpay_token"] = sdpay_token
     ruta = "/chat/stream"
     if voz in VOCES:
         payload["voz"], ruta = voz, "/chat/stream-voz"
