@@ -48,7 +48,7 @@ APP_DOMAIN: str = os.environ.get("APP_DOMAIN", "").strip() or f"{APP_SLUG}.cl"
 DEFAULT_PAGADOR_EMAIL: str = f"pagador@{APP_DOMAIN}"
 DEFAULT_CLIENTE_EMAIL: str = f"cliente@{APP_DOMAIN}"
 DEMO_USER_EMAIL: str = os.environ.get("DEMO_USER_EMAIL", "").strip() or f"camila@{APP_DOMAIN}"
-DEMO_USER_PASSWORD: str = os.environ.get("DEMO_USER_PASSWORD", "").strip() or f"{APP_SLUG}2026"
+DEMO_USER_PIN: str = os.environ.get("DEMO_USER_PIN", "").strip() or "482916"  # PIN de 6 dígitos del usuario demo
 
 # Logo: archivo dentro de static/ (ej. "brand/logo.svg"). Vacío = se muestran las iniciales.
 # Ver static/brand/LEEME.txt para cambiar logo e íconos de la app instalada.

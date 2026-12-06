@@ -1,0 +1,12 @@
+{% comment %}Campo de PIN de 6 dígitos. Uso: include con nombre, id, etiqueta y (opcional) autocomplete.{% endcomment %}
+<div class="m-pin-field">
+  <label class="m-label" for="{{ id }}">{{ etiqueta }}</label>
+  <div class="m-pin">
+    <input id="{{ id }}" name="{{ nombre }}" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6"
+           required autocomplete="{{ autocomplete|default:'one-time-code' }}" placeholder="••••••" class="m-input m-pin-input"
+           oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" aria-describedby="{{ id }}-ayuda" />
+    <button type="button" class="m-pin-ver" aria-label="Mostrar PIN"
+      onclick="const i=document.getElementById('{{ id }}'); i.type=i.type==='password'?'text':'password'; this.textContent=i.type==='password'?'Ver':'Ocultar';">Ver</button>
+  </div>
+  {% if ayuda %}<p class="m-pin-ayuda" id="{{ id }}-ayuda">{{ ayuda }}</p>{% endif %}
+</div>

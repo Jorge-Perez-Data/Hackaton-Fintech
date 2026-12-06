@@ -20,7 +20,7 @@ class Command(BaseCommand):
             defaults={"email": settings.DEMO_USER_EMAIL, "first_name": "Camila", "last_name": "Rojas"},
         )
         if created:
-            user.set_password(settings.DEMO_USER_PASSWORD)
+            user.set_password(settings.DEMO_USER_PIN)
             user.save()
 
         receptor, _ = Receptor.objects.get_or_create(
@@ -111,6 +111,6 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Seed demo ({settings.APP_NAME}) listo: {settings.DEMO_USER_EMAIL} / 18.456.789-K / +56 9 8765 4321 (clave: {settings.DEMO_USER_PASSWORD})"
+                f"Seed demo ({settings.APP_NAME}) listo: {settings.DEMO_USER_EMAIL} / 18.456.789-K / +56 9 8765 4321 (PIN: {settings.DEMO_USER_PIN})"
             )
         )

@@ -3,11 +3,14 @@ import secrets
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from cuentas import pin as pin_mod
 
 from cobros.models import Receptor
 from cobros.utils import make_qr_svg
@@ -23,18 +26,68 @@ def _unique_alias(base: str) -> str:
     return f"{slug}{secrets.randbelow(900) + 100}"
 
 
+def _siguiente(request) -> str:
+    destino = request.GET.get("next") or ""
+    return destino if url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}) else reverse("cobros:lista")
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("cobros:lista")
+    identifier = ""
     if request.method == "POST":
         identifier = request.POST.get("identifier", "").strip()
-        password = request.POST.get("password", "")
-        user = authenticate(request, username=identifier, password=password)
-        if user is not None:
-            login(request, user)
-            return redirect(request.GET.get("next") or "cobros:lista")
-        messages.error(request, "Credenciales inválidas. Revisa tu correo o RUT y la contraseña.")
-    return render(request, "cuentas/login.html", {"hide_nav": True})
+        clave = request.POST.get("pin", "").strip()
+        espera = pin_mod.bloqueado(request, identifier)
+        if espera:
+            messages.error(request, f"Demasiados intentos. Por seguridad, espera {espera} minutos o recupera tu PIN.")
+        else:
+            user = authenticate(request, username=identifier, password=clave)
+            if user is not None:
+                pin_mod.limpiar_fallos(request, identifier)
+                login(request, user)
+                if not pin_mod.PIN_RE.match(clave):
+                    # Cuenta antigua que entró con contraseña: debe crear su PIN antes de seguir
+                    request.session[pin_mod.SESION_CREAR_PIN] = True
+                    return redirect("cuentas:crear_pin")
+                return redirect(_siguiente(request))
+            quedan = pin_mod.registrar_fallo(request, identifier)
+            if quedan:
+                messages.error(request, "Correo, RUT o PIN incorrecto. " + ("Te queda 1 intento." if quedan == 1 else f"Te quedan {quedan} intentos."))
+            else:
+                messages.error(request, f"Demasiados intentos. Por seguridad, espera {pin_mod.BLOQUEO_SEG // 60} minutos o recupera tu PIN.")
+    return render(request, "cuentas/login.html", {"hide_nav": True, "identifier": identifier})
+
+
+@login_required
+def crear_pin_view(request):
+    """PIN obligatorio para cuentas creadas con contraseña. También sirve para cambiar el PIN (pide el actual)."""
+    obligatorio = bool(request.session.get(pin_mod.SESION_CREAR_PIN))
+    if request.method == "POST":
+        actual = request.POST.get("pin_actual", "")
+        nuevo, repetido = request.POST.get("pin", "").strip(), request.POST.get("pin2", "").strip()
+        motivo = None
+        if not obligatorio and not request.user.check_password(actual):
+            motivo = "Tu PIN actual no es correcto."
+        else:
+            motivo = pin_mod.validar_pin(nuevo, **pin_mod.datos_personales(request.user))
+            if not motivo and nuevo != repetido:
+                motivo = "Los PIN no coinciden."
+            if not motivo and request.user.check_password(nuevo):
+                motivo = "El PIN nuevo debe ser distinto al actual."
+        if motivo:
+            messages.error(request, motivo)
+        else:
+            request.user.set_password(nuevo)
+            request.user.save(update_fields=["password"])
+            update_session_auth_hash(request, request.user)  # no cerrar esta sesión
+            request.session.pop(pin_mod.SESION_CREAR_PIN, None)
+            registrar_auditoria(actor_tipo="usuario", accion="pin_creado" if obligatorio else "pin_cambiado",
+                                entidad="usuario", entidad_id=None, detalle={})
+            messages.success(request, "Listo, desde ahora entras con tu PIN." if obligatorio else "Cambiaste tu PIN.")
+            return redirect("cobros:lista" if obligatorio else "cuentas:alta_receptor")
+    return render(request, "cuentas/crear_pin.html", {"obligatorio": obligatorio, "hide_nav": obligatorio,
+                                                       "active_tab": "perfil"})
 
 
 def sso_login_view(request, provider: str):
@@ -54,9 +107,14 @@ def registro_view(request):
     if request.method == "POST":
         nombre = request.POST.get("nombre", "").strip()
         email = request.POST.get("email", "").strip().lower()
-        password = request.POST.get("password", "")
-        if not nombre or not email or len(password) < 6:
-            messages.error(request, "Completa nombre, correo y una contraseña de al menos 6 caracteres.")
+        pin = request.POST.get("pin", "").strip()
+        motivo_pin = pin_mod.validar_pin(pin)
+        if not nombre or not email:
+            messages.error(request, "Completa tu nombre y tu correo.")
+        elif motivo_pin:
+            messages.error(request, motivo_pin)
+        elif pin != request.POST.get("pin2", "").strip():
+            messages.error(request, "Los PIN no coinciden.")
         elif User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
             messages.error(request, "Ya existe una cuenta registrada con ese correo.")
         else:
@@ -64,7 +122,7 @@ def registro_view(request):
             user = User.objects.create_user(
                 username=email,
                 email=email,
-                password=password,
+                password=pin,  # el PIN se guarda con el hash de contraseñas de Django
                 first_name=partes[0],
                 last_name=partes[1] if len(partes) > 1 else "",
             )
@@ -74,7 +132,7 @@ def registro_view(request):
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             messages.success(request, "Cuenta creada. Completa tus datos de receptor para empezar a cobrar.")
             return redirect("cuentas:alta_receptor")
-    return render(request, "cuentas/registro.html", {"hide_nav": True})
+    return render(request, "cuentas/registro.html", {"hide_nav": True, "form": request.POST})
 
 
 @login_required
