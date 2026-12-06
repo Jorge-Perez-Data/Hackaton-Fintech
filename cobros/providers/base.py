@@ -22,6 +22,14 @@ class ChargeStatusResult:
     raw_sanitized: dict | None = None
 
 
+@dataclass
+class PayoutResult:
+    provider_payout_id: str
+    status: str  # pending | processing | success | banking_error | fraud_prevention
+    simulator_mode: bool = False
+    raw_sanitized: dict | None = None
+
+
 class PaymentProviderError(Exception):
     pass
 
@@ -55,3 +63,10 @@ class PaymentProvider(ABC):
     @abstractmethod
     def reembolsar(self, provider_tx_id: str, amount_clp: int) -> dict:
         raise NotImplementedError
+
+    # --- PayOut (pagar a una cuenta bancaria desde la wallet). Opcional por proveedor. ---
+    def pagar_a_tercero(self, **kwargs) -> "PayoutResult":
+        raise PaymentProviderError(f"{self.name} no soporta PayOut.")
+
+    def consultar_payout(self, provider_payout_id: str) -> "PayoutResult":
+        raise PaymentProviderError(f"{self.name} no soporta PayOut.")

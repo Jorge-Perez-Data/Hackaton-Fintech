@@ -21,6 +21,23 @@ BANCOS_CHILE = [
     ("Tenpo", "Tenpo"),
 ]
 
+# Código SBIF que exige Payku PayOut (accountbank_sbif), según GET /api/banks?currency=clp
+BANCO_SBIF = {
+    "BancoEstado": "0012",
+    "Banco de Chile": "0001",
+    "Santander": "0037",
+    "BCI": "0016",
+    "Scotiabank": "0014",
+    "Itau": "0039",
+    "Banco Falabella": "0051",
+    "BICE": "0028",
+    "Mach": "0016",
+    "Tenpo": "730",
+}
+
+# accountbank_type de Payku: 1 corriente, 2 vista/RUT, 3 ahorro
+TIPO_CUENTA_PAYKU = {"Cuenta Corriente": 1, "Cuenta Vista": 2, "CuentaRUT": 2, "Cuenta de Ahorro": 3}
+
 TIPOS_CUENTA = [
     ("CuentaRUT", "CuentaRUT"),
     ("Cuenta Vista", "Cuenta Vista"),

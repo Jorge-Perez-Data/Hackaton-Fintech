@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from django.conf import settings
 
-from cobros.providers.base import ChargeResult, ChargeStatusResult, PaymentProvider, PaymentProviderError
+from cobros.providers.base import ChargeResult, ChargeStatusResult, PaymentProvider, PaymentProviderError, PayoutResult
 
 
 SANTIAGO_TZ = ZoneInfo("America/Santiago")
@@ -26,6 +26,10 @@ FORBIDDEN_PAYER_KEYS = {
 }
 
 _SIMULATOR_TXS: dict[str, dict] = {}
+_SIMULATOR_PAYOUTS: dict[str, dict] = {}
+# Sandbox Payku: 1500/2500/3500 se rechazan automáticamente (1000/2000/3000 se aprueban)
+SANDBOX_PAYOUT_REJECT_AMOUNTS = {1500, 2500, 3500}
+PAYOUT_ESTADOS = {"pending", "processing", "success", "banking_error", "fraud_prevention"}
 
 
 def sanitize_provider_payload(payload: dict) -> dict:
@@ -64,7 +68,10 @@ class PaykuAdapter(PaymentProvider):
     def compute_sign(self, request_path: str, payload: dict) -> str:
         if not settings.PAYKU_PRIVATE_TOKEN:
             raise PaymentProviderError("Falta PAYKU_PRIVATE_TOKEN para firmar esta operación.")
-        sorted_items = sorted((k, str(v)) for k, v in payload.items() if v is not None)
+        # La documentación excluye de la firma los valores que son objetos o arreglos
+        sorted_items = sorted(
+            (k, str(v)) for k, v in payload.items() if v is not None and not isinstance(v, (dict, list))
+        )
         concat = urllib.parse.quote(request_path, safe="") + "&" + urllib.parse.urlencode(sorted_items)
         return hmac.new(
             settings.PAYKU_PRIVATE_TOKEN.encode("utf-8"),
@@ -200,6 +207,85 @@ class PaykuAdapter(PaymentProvider):
         if resp.status_code >= 400 or str(resp.json().get("status", "")).lower() == "failed":
             raise PaymentProviderError(f"Reembolso rechazado: {resp.text[:200]}")
         return sanitize_provider_payload(resp.json())
+
+    # ------------------------------------------------------------------
+    # PayOut: POST /api/wallet/payout y GET /api/payout/{id} (ambos firmados)
+    # ------------------------------------------------------------------
+    def _signed(self, method: str, path: str, payload: dict | None = None) -> dict:
+        sign = self.compute_sign(f"/api{path}", payload or {})
+        url = f"{settings.PAYKU_BASE_URL.rstrip('/')}{path}"
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.request(method, url, json=payload, headers=self._headers(sign=sign))
+        if resp.status_code >= 400:
+            raise PaymentProviderError(f"Payku HTTP {resp.status_code} en {path}: {resp.text[:240]}")
+        data = resp.json()
+        if str(data.get("status", "")).lower() == "failed":
+            raise PaymentProviderError(data.get("message") or data.get("message_error") or f"Payku rechazó {path}.")
+        return data
+
+    def pagar_a_tercero(
+        self,
+        *,
+        order: str,
+        email: str,
+        subject: str,
+        amount_clp: int,
+        titular: str,
+        rut: str,
+        banco_codigo: str,
+        tipo_cuenta: int,
+        numero_cuenta: str,
+        url_notify: str | None = None,
+    ) -> PayoutResult:
+        if amount_clp <= 0 or not isinstance(amount_clp, int):
+            raise PaymentProviderError("El monto del retiro debe ser un entero positivo en CLP.")
+
+        if self.is_simulator:
+            pid = f"sim_po_{uuid.uuid4().hex[:12]}"
+            status = "banking_error" if amount_clp in SANDBOX_PAYOUT_REJECT_AMOUNTS else "success"
+            _SIMULATOR_PAYOUTS[pid] = {"id": pid, "order": order, "amount": amount_clp, "status": status}
+            return PayoutResult(provider_payout_id=pid, status=status, simulator_mode=True, raw_sanitized=dict(_SIMULATOR_PAYOUTS[pid]))
+
+        body: dict = {
+            "email": email[:50],
+            "subject": subject[:200],
+            "currency": "CLP",
+            "order": order[:50],
+            "amount": amount_clp,
+            "accountbank_name": titular[:180],
+            "accountbank_rut": rut,
+            "accountbank_sbif": banco_codigo,
+            "accountbank_type": str(tipo_cuenta),
+            "accountbank_num": numero_cuenta,
+        }
+        if url_notify:
+            body["url_notify"] = url_notify
+        data = self._signed("POST", "/wallet/payout", body)
+        pid = str(data.get("identifier_payout") or data.get("id") or "")
+        if not pid:
+            raise PaymentProviderError("Respuesta inesperada de Payku PayOut: falta 'identifier_payout'.")
+        # Ojo: el "status" de primer nivel es el de la llamada a la API, no el del depósito.
+        # El depósito parte "pending"; su estado real sale de consultar_payout().
+        info = data.get("payout") if isinstance(data.get("payout"), dict) else {}
+        status = str(info.get("status") or "pending").lower()
+        return PayoutResult(
+            provider_payout_id=pid,
+            status=status if status in PAYOUT_ESTADOS else "pending",
+            raw_sanitized=sanitize_provider_payload(data),
+        )
+
+    def consultar_payout(self, provider_payout_id: str) -> PayoutResult:
+        if provider_payout_id.startswith("sim_po_") or self.is_simulator:
+            rec = _SIMULATOR_PAYOUTS.get(provider_payout_id, {"status": "pending"})
+            return PayoutResult(provider_payout_id=provider_payout_id, status=rec["status"], simulator_mode=True, raw_sanitized=dict(rec))
+        data = self._signed("GET", f"/payout/{provider_payout_id}")
+        info = data.get("payout") if isinstance(data.get("payout"), dict) else {}
+        status = str(info.get("status") or "pending").lower()
+        return PayoutResult(
+            provider_payout_id=provider_payout_id,
+            status=status if status in PAYOUT_ESTADOS else "pending",
+            raw_sanitized=sanitize_provider_payload(data),
+        )
 
     @staticmethod
     def simulator_set_status(tx_id: str, status: str, method: str = "Visa 4051 (Sandbox)") -> dict | None:

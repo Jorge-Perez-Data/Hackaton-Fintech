@@ -389,6 +389,43 @@ def registrar_auditoria(
         return None
 
 
+def sync_payout(payout, *, client: SupabaseRestClient | None = None, raise_errors: bool = False) -> int | None:
+    """Refleja un retiro en public.payout y public.payout_parte (alimenta la vista saldo_receptor)."""
+    sb = _client_or_none(client)
+    if sb is None:
+        return None
+    try:
+        sb_receptor_id = sync_receptor(payout.receptor, client=sb, raise_errors=raise_errors)
+        if not sb_receptor_id:
+            return None
+        rows = sb.upsert(
+            "payout",
+            {
+                "receptor_id": sb_receptor_id,
+                "monto": max(1, int(payout.monto_clp)),
+                "estado": payout.estado,
+                "proveedor_payout_id": payout.provider_payout_id or None,
+                "orden": payout.provider_order,
+                "motivo": "retiro",
+            },
+            on_conflict="orden",
+        )
+        sb_payout_id = rows[0]["id"] if rows else None
+        if not sb_payout_id:
+            return None
+        sb.delete("payout_parte", {"payout_id": f"eq.{sb_payout_id}"})
+        for link in payout.partes.select_related("parte__solicitud"):
+            sb_parte_id = sync_parte(link.parte, client=sb, raise_errors=raise_errors)
+            if sb_parte_id:
+                sb.upsert("payout_parte", {"payout_id": sb_payout_id, "parte_id": sb_parte_id}, on_conflict="parte_id")
+        return sb_payout_id
+    except Exception as exc:
+        logger.warning("Supabase sync_payout falló para %s: %s", payout.provider_order, exc)
+        if raise_errors:
+            raise
+        return None
+
+
 def get_saldo_receptor(receptor, *, client: SupabaseRestClient | None = None) -> dict | None:
     """Consulta en vivo la vista public.saldo_receptor de Supabase."""
     sb = _client_or_none(client)
