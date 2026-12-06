@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from cobros.utils import BANCOS_CHILE, TIPOS_CUENTA
+from cobros.utils import TIPOS_CUENTA
 
 
 def default_pagador_email() -> str:
@@ -14,7 +14,7 @@ class Receptor(models.Model):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="receptor")
     rut = models.CharField(max_length=20, blank=True, db_index=True)
-    banco = models.CharField(max_length=60, choices=BANCOS_CHILE, blank=True)
+    banco = models.CharField(max_length=60, blank=True)  # nombre según GET /banks de Payku
     tipo_cuenta = models.CharField(max_length=40, choices=TIPOS_CUENTA, blank=True)
     numero_cuenta = models.CharField(max_length=40, blank=True)
     alias = models.SlugField(max_length=64, unique=True, db_index=True)

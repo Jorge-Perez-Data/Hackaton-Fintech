@@ -2,7 +2,7 @@
 Fuente única de verdad del nombre y marca del proyecto.
 
 Para cambiar el nombre de la aplicación en TODOS lados (HTML, títulos, logo,
-PWA manifest, Django Admin, códigos de cobro, correos demo y servidor MCP),
+PWA manifest, Django Admin, códigos de cobro, correos demo),
 edita solo APP_NAME aquí (o define APP_NAME en tu archivo .env).
 """
 
@@ -49,4 +49,3 @@ DEFAULT_PAGADOR_EMAIL: str = f"pagador@{APP_DOMAIN}"
 DEFAULT_CLIENTE_EMAIL: str = f"cliente@{APP_DOMAIN}"
 DEMO_USER_EMAIL: str = os.environ.get("DEMO_USER_EMAIL", "").strip() or f"camila@{APP_DOMAIN}"
 DEMO_USER_PASSWORD: str = os.environ.get("DEMO_USER_PASSWORD", "").strip() or f"{APP_SLUG}2026"
-MCP_SERVER_NAME: str = f"{APP_SLUG}-mcp"

@@ -34,7 +34,7 @@
       {% endfor %}
     {% else %}
       {% for p in cobro.partes.all %}
-        <div class="m-li"><div class="t">{{ p.pagador_alias }}</div><div class="v">{{ p.monto_clp|clp }}<br><span class="m-pill {% if p.estado == 'pagada' %}ok{% elif p.estado == 'rechazada' or p.estado == 'vencida' %}bad{% else %}wait{% endif %}">{{ p.estado }}</span></div></div>
+        <div class="m-li"><div class="t">{{ p.pagador_alias }}</div><div class="v">{{ p.monto_clp|clp }}<br><span class="m-pill {% if p.estado == 'pagada' %}ok{% elif p.estado == 'rechazada' or p.estado == 'vencida' or p.estado == 'reembolsada' %}bad{% else %}wait{% endif %}">{{ p.estado }}</span></div></div>
       {% endfor %}
     {% endif %}
   </div>
@@ -54,6 +54,25 @@
       </div>
     {% endfor %}
   </div>
+</section>
+{% endif %}
+
+{% if pagos_anulables %}
+<section class="m-card">
+  <div class="m-section-title">Pagos recibidos</div>
+  <div class="m-list">
+    {% for p in pagos_anulables %}
+      <div class="m-li">
+        <div style="min-width:0"><div class="t">{{ p.pagador_alias }}</div><div class="s">{{ p.monto_clp|clp }}{% if p.medio_pago %} · {{ p.medio_pago }}{% endif %}</div></div>
+        <form method="post" action="{% url 'cobros:anular_pago' cobro.id p.id %}"
+              onsubmit="return confirm('¿Anular el pago de {{ p.pagador_alias|escapejs }} por {{ p.monto_clp|clp }}? Payku le devuelve el monto a su medio de pago. No se puede deshacer.');">
+          {% csrf_token %}<input type="hidden" name="confirmado" value="1">
+          <button type="submit" class="m-btn" style="min-height:40px;padding:0 12px;font-size:13px;color:var(--pay-danger)">Anular</button>
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+  <p class="m-note" style="padding:10px 14px;text-align:left">Solo se pueden anular pagos que todavía no retiras a tu cuenta.</p>
 </section>
 {% endif %}
 
@@ -116,7 +135,7 @@
       if (isReceipt && data.items.length) {
         listEl.innerHTML = data.items.map(it => `<div class="m-li"><div class="t">${esc(it.descripcion)}</div><div class="v">${fmtCLP(it.monto_clp)}<br><span class="m-pill ${it.estado === "pagado" ? "ok" : "wait"}">${it.estado === "pagado" ? "pagado" : "pendiente"}</span></div></div>`).join("");
       } else {
-        listEl.innerHTML = data.partes.map(p => `<div class="m-li"><div class="t">${esc(p.pagador_alias)}</div><div class="v">${fmtCLP(p.monto_clp)}<br><span class="m-pill ${p.estado === "pagada" ? "ok" : (p.estado === "rechazada" || p.estado === "vencida") ? "bad" : "wait"}">${esc(p.estado)}</span></div></div>`).join("");
+        listEl.innerHTML = data.partes.map(p => `<div class="m-li"><div class="t">${esc(p.pagador_alias)}</div><div class="v">${fmtCLP(p.monto_clp)}<br><span class="m-pill ${p.estado === "pagada" ? "ok" : (p.estado === "rechazada" || p.estado === "vencida" || p.estado === "reembolsada") ? "bad" : "wait"}">${esc(p.estado)}</span></div></div>`).join("");
       }
     } catch (_) {}
   }

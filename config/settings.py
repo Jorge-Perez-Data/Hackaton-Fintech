@@ -182,11 +182,9 @@ PAYKU_DEFAULT_PAYMENT = int(os.environ.get("PAYKU_DEFAULT_PAYMENT", "99"))
 OCR_API_URL = os.environ.get("OCR_API_URL", "").strip().rstrip("/")
 OCR_API_TOKEN = os.environ.get("OCR_API_TOKEN", "").strip()
 
-# MCP
 # Chatbot "Habla con tu cuenta" (servicio externo: github.com/SirCodak/hackaton_Chatbot)
 CHATBOT_API_URL = os.environ.get("CHATBOT_API_URL", "").rstrip("/")  # ej. http://127.0.0.1:8001/api/v1
 CHATBOT_CLIENT_ID = os.environ.get("CHATBOT_CLIENT_ID", "")
 CHATBOT_CLIENT_SECRET = os.environ.get("CHATBOT_CLIENT_SECRET", "")
 
-MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", f"{APP_SLUG}-mcp-dev-token")
 MAX_SINGLE_CHARGE_CLP = 5_000_000

@@ -256,7 +256,7 @@ def verificar_y_aplicar_estado_parte(
 
     with transaction.atomic():
         locked = Parte.objects.select_for_update().get(pk=parte.pk)
-        if locked.estado == "pagada":
+        if locked.estado in ("pagada", "reembolsada"):  # un aviso atrasado no revive un pago anulado
             return locked
 
         evento = EventoPago.objects.create(
@@ -377,3 +377,47 @@ def cancelar_solicitud(*, receptor: Receptor, solicitud: SolicitudCobro) -> Soli
         detalle={"codigo": sol.codigo, "monto_total": sol.monto_total_clp},
     )
     return sol
+
+
+def anular_pago(*, receptor: Receptor, parte: Parte, provider: PaymentProvider | None = None) -> Parte:
+    """Devuelve a quien pagó su parte (POST /nullification de Payku). Solo pagos no retirados."""
+    provider = provider or get_payment_provider()
+    with transaction.atomic():
+        locked = Parte.objects.select_for_update().select_related("solicitud").get(pk=parte.pk)
+        if locked.solicitud.receptor_id != receptor.id:
+            raise DomainError("Pago no encontrado.")
+        if locked.estado != "pagada" or not locked.provider_tx_id:
+            raise DomainError("Solo se puede anular un pago confirmado.")
+        if hasattr(locked, "payout_link"):
+            raise DomainError("Este pago ya lo retiraste a tu cuenta, así que no se puede anular desde SD Pay.")
+        try:
+            resp = provider.reembolsar(locked.provider_tx_id, locked.monto_clp)
+        except PaymentProviderError as exc:
+            raise DomainError(f"Payku no pudo anular el pago: {exc}") from exc
+        locked.estado = "reembolsada"
+        locked.save(update_fields=["estado"])
+        ItemBoleta.objects.filter(parte=locked).update(estado="disponible", parte=None)
+        evento = EventoPago.objects.create(parte=locked, origen="anulacion", estado_reportado="refunded",
+                                           payload_sanitizado=resp or {})
+        sol = SolicitudCobro.objects.select_for_update().get(pk=locked.solicitud_id)
+        partes = list(sol.partes.all())
+        pagado = sum(p.monto_clp for p in partes if p.estado == "pagada")
+        if pagado >= sol.monto_total_clp and pagado > 0:
+            sol.estado = "pagada"
+        elif pagado > 0:
+            sol.estado = "parcial"
+        elif all(p.estado == "reembolsada" for p in partes):
+            sol.estado = "reembolsada"
+        else:
+            sol.estado = "pendiente"
+        sol.save(update_fields=["estado"])
+
+    sb_sol_id = sync_solicitud_cobro(sol)
+    if sb_sol_id:
+        sync_parte(locked, sb_solicitud_id=sb_sol_id)
+    sync_evento_pago(evento)
+    registrar_auditoria(
+        actor_tipo="usuario", accion="anular_pago", entidad="solicitud_cobro", entidad_id=sb_sol_id,
+        detalle={"codigo": sol.codigo, "parte_id": locked.id, "monto": locked.monto_clp},
+    )
+    return locked
