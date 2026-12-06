@@ -134,6 +134,28 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# --- Producción (Cloud Run): HTTPS llega por el proxy de Google ---
+DJANGO_SECURE = os.environ.get("DJANGO_SECURE", "false").lower() == "true"
+if DJANGO_SECURE:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz/?$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 3600
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    _inseguros = [n for n, v in (
+        ("DJANGO_SECRET_KEY", SECRET_KEY), ("QR_HMAC_SECRET", os.environ.get("QR_HMAC_SECRET", "")),
+    ) if not v or "change-me" in v or "cambia-est" in v or "insecure" in v]
+    if DEBUG or _inseguros:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured(f"Producción sin configurar: DJANGO_DEBUG=false y define {', '.join(_inseguros) or 'DEBUG'}.")
+
 # --- Configuración del proyecto ---
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET", "dev-qr-hmac-secret-change-me")

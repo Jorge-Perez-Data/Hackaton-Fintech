@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.conf import settings
 from django.contrib import admin
 from django.http import JsonResponse
@@ -30,6 +31,7 @@ def manifest_view(request):
 
 
 urlpatterns = [
+    path("healthz", lambda r: HttpResponse("ok", content_type="text/plain"), name="healthz"),
     path("admin/", admin.site.urls),
     path("manifest.json", manifest_view, name="manifest"),
     path("", root_redirect, name="root"),
