@@ -1,6 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
-from cuentas import views
+from cuentas import views, views_legal
 from cuentas.pin import SetPinForm
 
 urlpatterns = [
@@ -9,6 +9,10 @@ urlpatterns = [
     path("logout/", views.logout_view, name="logout"),
     path("registro/", views.registro_view, name="registro"),
     path("receptor/", views.alta_receptor_view, name="alta_receptor"),
+    path("consentimiento/", views_legal.consentimiento_view, name="consentimiento"),
+    path("privacidad/", views_legal.privacidad_datos_view, name="privacidad_datos"),
+    path("privacidad/descargar/", views_legal.descargar_datos_view, name="descargar_datos"),
+    path("privacidad/eliminar/", views_legal.eliminar_cuenta_view, name="eliminar_cuenta"),
     path("pin/", views.crear_pin_view, name="crear_pin"),
     path("llaves/", views.llaves_api_view, name="llaves_api"),
     # Recuperar contraseña (flujo estándar de Django: enlace de un solo uso, vence en PASSWORD_RESET_TIMEOUT)

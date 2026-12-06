@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Privacidad y datos — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head"><h1>Privacidad y datos</h1><p>Tus datos son tuyos. Aquí ves qué aceptaste y puedes ejercer tus derechos.</p></div>
+
+<section class="m-card">
+  <div class="m-section-title">Lo que aceptaste</div>
+  <div class="m-list">
+    {% for doc in documentos %}
+    <a href="{{ doc.url }}" class="m-li m-consent-doc">
+      <div style="min-width:0">
+        <div class="t">{{ doc.nombre }}</div>
+        <div class="s">{% if doc.c %}Versión {{ doc.version }}{% else %}Pendiente de aceptar{% endif %}</div>
+      </div>
+      {% if doc.c %}<span class="m-pill ok">✓ {{ doc.c.created_at|date:"d.m.Y" }}</span>{% else %}<span class="m-pill wait">Pendiente</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<form method="post" class="m-card m-remind">
+  {% csrf_token %}
+  <input type="hidden" name="accion" value="comunicaciones" />
+  <div style="min-width:0">
+    <div class="t">Novedades por correo</div>
+    <div class="s">{% if comunicaciones %}Activadas. Puedes retirarlas cuando quieras.{% else %}Desactivadas.{% endif %}</div>
+  </div>
+  <input type="hidden" name="comunicaciones" value="{% if comunicaciones %}0{% else %}1{% endif %}" />
+  <button type="submit" class="m-btn m-remind-btn">{% if comunicaciones %}Desactivar{% else %}Activar{% endif %}</button>
+</form>
+
+<section class="m-card m-form">
+  <div>
+    <div class="m-label-sm" style="font-weight:600;color:#111827">Descargar mis datos</div>
+    <p class="m-note" style="text-align:left;padding:4px 0 0">Un archivo con tu perfil, contactos, cobros, retiros, llaves del asistente y consentimientos (acceso y portabilidad).</p>
+  </div>
+  <form method="post" action="{% url 'cuentas:descargar_datos' %}" class="m-search" style="gap:8px">
+    {% csrf_token %}
+    <input type="password" name="pin" required inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="current-password" placeholder="PIN" class="m-input" style="font-family:var(--mono);letter-spacing:.3em;text-align:center" aria-label="Tu PIN para descargar" />
+    <button type="submit" class="m-btn soft" style="width:auto;padding:0 16px">Descargar</button>
+  </form>
+  <div>
+    <div class="m-label-sm" style="font-weight:600;color:#111827">Corregir mis datos</div>
+    <p class="m-note" style="text-align:left;padding:4px 0 0">Edita tu RUT, cuenta, alias o teléfono en <a href="{% url 'cuentas:alta_receptor' %}" class="m-link">Mi perfil</a>.</p>
+  </div>
+</section>
+
+<details class="m-card m-danger">
+  <summary>Eliminar mi cuenta</summary>
+  <div class="m-form" style="padding-top:0">
+    <p class="m-note" style="text-align:left;padding:0">Borramos tu nombre, correo, RUT, teléfono, cuenta bancaria, contactos y llaves del asistente, y cerramos la sesión. Los registros de pagos se conservan por obligación legal, sin tus datos. <b>No se puede deshacer.</b></p>
+    <form method="post" action="{% url 'cuentas:eliminar_cuenta' %}" class="m-form" style="padding:0"
+      onsubmit="return confirm('¿Eliminar tu cuenta de forma permanente? No se puede deshacer.');">
+      {% csrf_token %}
+      <div><label class="m-label" for="delPass">Tu PIN</label><input id="delPass" type="password" name="pin" required inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="current-password" placeholder="••••••" class="m-input m-pin-input" /></div>
+      <div><label class="m-label" for="delConf">Escribe ELIMINAR para confirmar</label><input id="delConf" name="confirmacion" required autocomplete="off" autocapitalize="characters" class="m-input" /></div>
+      <button type="submit" class="m-btn m-btn-danger">Eliminar mi cuenta</button>
+    </form>
+  </div>
+</details>
+{% endblock %}

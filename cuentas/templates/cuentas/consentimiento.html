@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Actualizamos nuestros términos — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head"><h1>Actualizamos nuestros documentos</h1><p>Para seguir usando {{ APP_NAME }}, revisa y acepta las versiones vigentes.</p></div>
+
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}" />
+  <fieldset class="m-consent">
+    <legend class="m-label">Documentos vigentes</legend>
+    <label class="m-consent-row">
+      <input type="checkbox" name="terminos" value="1" required />
+      <span>Acepto los <a href="{% url 'legal_terminos' %}" target="_blank" rel="noopener">Términos y Condiciones</a>{% if "terminos" in falta %} <span class="m-pill wait">nueva versión</span>{% endif %}</span>
+    </label>
+    <label class="m-consent-row">
+      <input type="checkbox" name="privacidad" value="1" required />
+      <span>Autorizo el tratamiento de mis datos según la <a href="{% url 'legal_privacidad' %}" target="_blank" rel="noopener">Política de Privacidad</a>{% if "privacidad" in falta %} <span class="m-pill wait">nueva versión</span>{% endif %}</span>
+    </label>
+  </fieldset>
+  <button type="submit" class="m-cta inline">Aceptar y continuar</button>
+</form>
+<form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">No acepto, cerrar sesión</button></form>
+{% endblock %}

@@ -62,6 +62,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "cuentas.middleware.CrearPinMiddleware",
+    "cuentas.middleware.ConsentimientoMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -195,6 +196,15 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"{APP_NAME} <no-responder@{APP_DOMAIN}>")
 PASSWORD_RESET_TIMEOUT = 60 * 60  # 1 hora
+
+# Documentos legales. Al cambiar el texto de términos o privacidad, subir la versión:
+# a quienes aceptaron una versión anterior se les pide aceptar de nuevo al entrar.
+LEGAL_VERSION_TERMINOS = "2026-12-06"
+LEGAL_VERSION_PRIVACIDAD = "2026-12-06"
+LEGAL_RESPONSABLE = os.environ.get("LEGAL_RESPONSABLE", f"Equipo {APP_NAME}").strip()
+LEGAL_CORREO_PRIVACIDAD = os.environ.get("LEGAL_CORREO_PRIVACIDAD", f"privacidad@{APP_DOMAIN}").strip()
+# En los tests se apaga por defecto para no exigir la aceptación en cada login; tiene tests propios
+EXIGIR_CONSENTIMIENTO = os.environ.get("EXIGIR_CONSENTIMIENTO", "false" if "test" in sys.argv[1:2] else "true").lower() == "true"
 
 # Notificaciones push (Web Push). Sin claves, el botón de avisos no aparece.
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()

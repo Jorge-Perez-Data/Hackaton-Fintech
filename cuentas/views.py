@@ -14,6 +14,7 @@ from cuentas import pin as pin_mod
 
 from cobros.models import Receptor
 from cobros.utils import make_qr_svg
+from cuentas import legal
 from cobros.supabase_sync import registrar_auditoria, sync_receptor
 from cobros.bancos import bancos_payku
 from cobros.utils import TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
@@ -115,6 +116,8 @@ def registro_view(request):
             messages.error(request, motivo_pin)
         elif pin != request.POST.get("pin2", "").strip():
             messages.error(request, "Los PIN no coinciden.")
+        elif not (request.POST.get("acepta_terminos") and request.POST.get("acepta_privacidad")):
+            messages.error(request, "Para crear tu cuenta debes aceptar los Términos y Condiciones y la Política de Privacidad.")
         elif User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
             messages.error(request, "Ya existe una cuenta registrada con ese correo.")
         else:
@@ -127,6 +130,10 @@ def registro_view(request):
                 last_name=partes[1] if len(partes) > 1 else "",
             )
             receptor = Receptor.objects.create(user=user, alias=_unique_alias(nombre))
+            legal.registrar(request, user, "terminos")
+            legal.registrar(request, user, "privacidad")
+            if request.POST.get("acepta_comunicaciones"):
+                legal.registrar(request, user, "comunicaciones")
             sb_rec_id = sync_receptor(receptor)
             registrar_auditoria(actor_tipo="usuario", accion="registro_usuario", entidad="receptor", entidad_id=sb_rec_id, detalle={"alias": receptor.alias})
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")

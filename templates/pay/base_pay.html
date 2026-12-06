@@ -12,7 +12,8 @@
     {% for message in messages %}<div class="alert {% if message.tags == 'error' %}alert-error{% endif %}" role="alert">{{ message }}</div>{% endfor %}
   {% endif %}
   {% block pay_content %}{% endblock %}
-  <p class="m-note">Pago procesado por Payku. {{ APP_NAME }} no ve los datos de tu tarjeta ni de tu banco.</p>
+  <p class="m-note">Pago procesado por Payku. {{ APP_NAME }} no ve los datos de tu tarjeta ni de tu banco. Tu nombre y correo se usan solo para identificar este pago y enviarte el comprobante.</p>
+  <nav class="m-legal-links"><a href="{% url 'legal_privacidad' %}">Privacidad</a><a href="{% url 'legal_terminos' %}">Términos</a></nav>
 </main>
 {% block cta %}{% endblock %}
 {% endblock %}

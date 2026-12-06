@@ -5,6 +5,8 @@ from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import include, path
 
+from cuentas import views_legal as legal_views
+
 admin.site.site_header = f"{settings.APP_NAME} — Administración"
 admin.site.site_title = settings.APP_NAME
 admin.site.index_title = f"Panel de {settings.APP_NAME}"
@@ -58,6 +60,8 @@ urlpatterns = [
     path("sw.js", service_worker_view, name="service_worker"),
     path("offline/", offline_view, name="offline"),
     path("", root_redirect, name="root"),
+    path("privacidad/", legal_views.privacidad_view, name="legal_privacidad"),
+    path("terminos/", legal_views.terminos_view, name="legal_terminos"),
     path("api/v1/", include(("cobros.api_urls", "api"), namespace="api")),
     path("cuentas/", include(("cuentas.urls", "cuentas"), namespace="cuentas")),
     path("cobros/", include(("cobros.urls", "cobros"), namespace="cobros")),

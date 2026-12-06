@@ -27,7 +27,7 @@ class PinFlujoTests(TestCase):
         self.assertContains(r, "secuencia")
         r = c.post("/cuentas/registro/", {"nombre": "Beto", "email": "beto@x.cl", "pin": "583920", "pin2": "583921"})
         self.assertContains(r, "no coinciden")
-        r = c.post("/cuentas/registro/", {"nombre": "Beto", "email": "beto@x.cl", "pin": "583920", "pin2": "583920"})
+        r = c.post("/cuentas/registro/", {"nombre": "Beto", "email": "beto@x.cl", "pin": "583920", "pin2": "583920", "acepta_terminos": "1", "acepta_privacidad": "1"})
         self.assertEqual(r.status_code, 302)
         self.assertTrue(User.objects.get(email="beto@x.cl").check_password("583920"))
 

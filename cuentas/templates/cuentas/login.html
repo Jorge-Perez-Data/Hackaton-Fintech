@@ -31,6 +31,7 @@
 
 <a href="{% url 'cuentas:registro' %}" class="m-btn">Crear cuenta</a>
 <p class="m-note">Quien paga no necesita cuenta: solo escanea el QR.</p>
+<nav class="m-legal-links"><a href="{% url 'legal_privacidad' %}">Privacidad</a><a href="{% url 'legal_terminos' %}">Términos</a></nav>
 {% endblock %}
 
 {% block extra_js %}

@@ -1,0 +1,49 @@
+{% extends "legal/_base.html" %}
+{% block title %}Términos y Condiciones — {{ APP_NAME }}{% endblock %}
+{% block doc_title %}Términos y Condiciones{% endblock %}
+{% block doc %}
+<p class="m-legal-lead">Estos términos regulan el uso de {{ APP_NAME }}. Al crear una cuenta los aceptas. Léelos con calma: son cortos a propósito.</p>
+
+<nav class="m-legal-toc" aria-label="Contenido">
+  <a href="#servicio">1. El servicio</a><a href="#cuenta">2. Tu cuenta</a><a href="#pagos">3. Pagos y depósitos</a>
+  <a href="#comisiones">4. Comisiones</a><a href="#uso">5. Uso permitido</a><a href="#asistente">6. Asistente y lectura de boletas</a>
+  <a href="#responsabilidad">7. Responsabilidad</a><a href="#termino">8. Término</a><a href="#ley">9. Ley aplicable</a>
+</nav>
+
+<h2 id="servicio">1. El servicio</h2>
+<p>{{ APP_NAME }} es una herramienta para generar cobros con QR o link, dividir cuentas y recibir los pagos. {{ APP_NAME }} <b>no es un banco ni custodia dinero</b>: los pagos los procesa y deposita <b>Payku</b>, proveedor de servicios de pago, según sus propios términos.</p>
+<p class="m-legal-box">El servicio se encuentra en etapa piloto. Algunas funciones pueden cambiar o estar temporalmente no disponibles.</p>
+
+<h2 id="cuenta">2. Tu cuenta</h2>
+<ul>
+  <li>Debes ser mayor de 18 años y entregar datos verdaderos. La cuenta bancaria para depósitos debe estar a tu nombre.</li>
+  <li>Eres responsable de mantener tu contraseña en reserva. Avísanos si sospechas un uso no autorizado.</li>
+  <li>Podemos pedirte verificar tu identidad y aplicar topes por cobro y por día.</li>
+</ul>
+
+<h2 id="pagos">3. Pagos y depósitos</h2>
+<ul>
+  <li>Un cobro se considera pagado solo cuando Payku lo confirma.</li>
+  <li>Los retiros a tu cuenta se hacen únicamente cuando tú los confirmas, y quedan sujetos a los plazos de Payku y de tu banco.</li>
+  <li>Puedes anular un pago recibido mientras Payku lo permita; el monto se devuelve al medio de pago de quien pagó.</li>
+</ul>
+
+<h2 id="comisiones">4. Comisiones</h2>
+<p>Payku cobra una comisión por cada pago procesado, que se descuenta del monto cobrado. En <b>Mi plata</b> ves lo cobrado, la comisión y el neto.</p>
+
+<h2 id="uso">5. Uso permitido</h2>
+<p>No puedes usar {{ APP_NAME }} para actividades ilícitas, fraudes, lavado de activos, cobros que no correspondan a una deuda real ni para suplantar a otra persona. Podemos suspender cuentas ante indicios de estos usos e informar a las autoridades cuando la ley lo exija.</p>
+
+<h2 id="asistente">6. Asistente y lectura de boletas</h2>
+<p>El asistente y el lector de boletas usan inteligencia artificial y pueden equivocarse. Revisa los montos antes de cobrar. El asistente solo consulta información y crea links de cobro: nunca mueve dinero.</p>
+
+<h2 id="responsabilidad">7. Responsabilidad</h2>
+<p>Hacemos nuestro mejor esfuerzo para que el servicio funcione de forma continua y segura, pero no respondemos por interrupciones o errores de Payku, de los bancos o de proveedores externos. Nada en estos términos limita los derechos que te otorga la Ley N° 19.496 sobre Protección de los Derechos de los Consumidores.</p>
+
+<h2 id="termino">8. Término</h2>
+<p>Puedes eliminar tu cuenta cuando quieras desde <b>Mi perfil → Privacidad y datos</b>. Antes, retira tu saldo. Conservaremos los registros de operaciones que la ley nos exija.</p>
+
+<h2 id="ley">9. Ley aplicable</h2>
+<p>Estos términos se rigen por las leyes de la República de Chile. Si los modificamos, te avisaremos y te pediremos aceptar la nueva versión.</p>
+{% endblock %}
+{% block otro_doc %}Lee también la <a href="{% url 'legal_privacidad' %}">Política de Privacidad</a>.{% endblock %}
