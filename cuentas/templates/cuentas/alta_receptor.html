@@ -81,6 +81,11 @@
   <span class="m-btn m-remind-btn" aria-hidden="true">Cambiar</span>
 </a>
 
+<a href="{% url 'cuentas:llaves_api' %}" class="m-card m-remind" style="text-decoration:none">
+  <div style="min-width:0"><div class="t">Conectar asistente (MCP)</div><div class="s">Deja que un asistente escanee boletas y prepare cobros. Tú los confirmas.</div></div>
+  <span class="m-btn m-remind-btn" aria-hidden="true">Llaves</span>
+</a>
+
 <form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
 {% endblock %}
 

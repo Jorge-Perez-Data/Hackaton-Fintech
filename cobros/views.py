@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
-from cobros.services import DomainError, anular_pago, cancelar_solicitud, editar_solicitud, vencer_cobros_de, vencer_si_corresponde, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.services import DomainError, anular_pago, cancelar_solicitud, confirmar_propuesta, editar_solicitud, vencer_cobros_de, vencer_si_corresponde, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
 from cobros.supabase_sync import get_saldo_receptor, registrar_auditoria, sync_solicitud_cobro
 from cobros.utils import make_qr_svg, whatsapp_link
 
@@ -272,6 +272,19 @@ def verificar_cobro_manual_view(request, solicitud_id: int):
         if parte.provider_tx_id and parte.estado in ("pendiente", "iniciada"):
             verificar_y_aplicar_estado_parte(parte, origen="polling")
     messages.success(request, "Estado verificado contra Payku.")
+    return redirect("cobros:detalle", solicitud_id=cobro.id)
+
+
+@login_required
+@require_http_methods(["POST"])
+def confirmar_propuesta_view(request, solicitud_id: int):
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(SolicitudCobro, pk=solicitud_id, receptor=receptor)
+    try:
+        confirmar_propuesta(receptor=receptor, solicitud=cobro)
+        messages.success(request, "Cobro confirmado. Ya puedes compartir el QR o el link.")
+    except DomainError as exc:
+        messages.error(request, str(exc))
     return redirect("cobros:detalle", solicitud_id=cobro.id)
 
 

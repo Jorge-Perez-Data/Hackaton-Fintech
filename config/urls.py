@@ -58,6 +58,7 @@ urlpatterns = [
     path("sw.js", service_worker_view, name="service_worker"),
     path("offline/", offline_view, name="offline"),
     path("", root_redirect, name="root"),
+    path("api/v1/", include(("cobros.api_urls", "api"), namespace="api")),
     path("cuentas/", include(("cuentas.urls", "cuentas"), namespace="cuentas")),
     path("cobros/", include(("cobros.urls", "cobros"), namespace="cobros")),
     path("asistente/", include(("asistente.urls", "asistente"), namespace="asistente")),

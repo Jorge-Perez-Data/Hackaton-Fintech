@@ -13,6 +13,7 @@ urlpatterns = [
     path("<int:solicitud_id>/", views.detalle_cobro_view, name="detalle"),
     path("<int:solicitud_id>/estado/", views.estado_cobro_json, name="estado_json"),
     path("<int:solicitud_id>/editar/", views.editar_cobro_view, name="editar"),
+    path("<int:solicitud_id>/confirmar/", views.confirmar_propuesta_view, name="confirmar"),
     path("<int:solicitud_id>/cancelar/", views.cancelar_cobro_view, name="cancelar"),
     path("<int:solicitud_id>/partes/<int:parte_id>/anular/", views.anular_pago_view, name="anular_pago"),
     path("<int:solicitud_id>/verificar/", views.verificar_cobro_manual_view, name="verificar_manual"),

@@ -10,6 +10,7 @@ urlpatterns = [
     path("registro/", views.registro_view, name="registro"),
     path("receptor/", views.alta_receptor_view, name="alta_receptor"),
     path("pin/", views.crear_pin_view, name="crear_pin"),
+    path("llaves/", views.llaves_api_view, name="llaves_api"),
     # Recuperar contraseña (flujo estándar de Django: enlace de un solo uso, vence en PASSWORD_RESET_TIMEOUT)
     path("clave/olvide/", auth_views.PasswordResetView.as_view(
         template_name="cuentas/clave_olvide.html",
