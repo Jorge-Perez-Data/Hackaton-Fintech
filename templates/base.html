@@ -103,6 +103,37 @@
       }
     })();
   </script>
+  <script>
+    (function () {
+      const p = window.location.pathname;
+      // Oculta las rutas internas en la barra del navegador sin afectar links públicos, QR, comprobantes ni webhooks
+      if (!/^\/(cobros|boletas|asistente|cuentas)(\/|$)/.test(p)) return;
+      const realFull = p + window.location.search;
+      function pinTargets(root) {
+        (root || document).querySelectorAll("form").forEach((f) => {
+          const act = (f.getAttribute("action") || "").trim();
+          if (!act) {
+            const isGet = ((f.getAttribute("method") || "get").toLowerCase() === "get");
+            f.setAttribute("action", isGet ? p : realFull);
+          }
+        });
+        (root || document).querySelectorAll('a[href^="?"]').forEach((a) => {
+          a.setAttribute("href", p + a.getAttribute("href"));
+        });
+      }
+      pinTargets(document);
+      document.addEventListener("submit", (e) => {
+        const f = e.target;
+        if (f && f.tagName === "FORM" && !(f.getAttribute("action") || "").trim()) {
+          const isGet = ((f.getAttribute("method") || "get").toLowerCase() === "get");
+          f.setAttribute("action", isGet ? p : realFull);
+        }
+      }, true);
+      try {
+        window.history.replaceState({ realPath: realFull }, "", "/");
+      } catch (_) {}
+    })();
+  </script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
