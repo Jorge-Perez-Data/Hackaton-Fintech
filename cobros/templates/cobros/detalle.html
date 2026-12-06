@@ -2,8 +2,17 @@
 {% load clp %}
 {% block title %}{{ cobro.concepto }} — {{ APP_NAME }}{% endblock %}
 {% block content %}
+{% if cobro.estado == "propuesta" %}
+<section class="m-card m-propuesta">
+  <div class="t">Lo preparó tu asistente</div>
+  <p>Revisa el monto y quién paga. El QR y el link se activan solo cuando lo confirmes.</p>
+  <form method="post" action="{% url 'cobros:confirmar' cobro.id %}">{% csrf_token %}
+    <button type="submit" class="m-cta inline">Confirmar cobro de {{ cobro.monto_total_clp|clp }}</button>
+  </form>
+</section>
+{% endif %}
 <section class="m-card">
-  <div class="m-qr qr-frame">{{ qr_svg|safe }}</div>
+  {% if cobro.estado != "propuesta" %}<div class="m-qr qr-frame">{{ qr_svg|safe }}</div>{% endif %}
   <div class="m-hero" style="padding-top:18px">
     <div class="m-amount" style="margin-top:0">{{ cobro.monto_total_clp|clp }} <span class="cur">CLP</span></div>
     <div class="m-concept">{{ cobro.concepto }}</div>
@@ -15,7 +24,7 @@
   </div>
 </section>
 
-<div class="m-actions">
+<div class="m-actions"{% if cobro.estado == "propuesta" %} hidden{% endif %}>
   <button type="button" id="copyLinkBtn" class="m-btn primary">Copiar link</button>
   {% if whatsapp_general %}
     <a href="{{ whatsapp_general }}" target="_blank" rel="noopener" class="m-btn m-wa-btn">{% include "pay/components/wa_icon.html" %} WhatsApp</a>

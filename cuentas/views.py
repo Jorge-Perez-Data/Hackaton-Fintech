@@ -188,3 +188,38 @@ def alta_receptor_view(request):
             "active_tab": "perfil",
         },
     )
+
+
+@login_required
+def llaves_api_view(request):
+    """Llaves personales para conectar un asistente (MCP). La llave completa se muestra una sola vez."""
+    from cobros import api as api_mod
+    from cobros.models import LlaveApi
+
+    receptor = Receptor.objects.filter(user=request.user).first()
+    if receptor is None:
+        return redirect("cuentas:alta_receptor")
+    nueva = None
+    if request.method == "POST":
+        accion = request.POST.get("accion")
+        if accion == "revocar":
+            LlaveApi.objects.filter(receptor=receptor, pk=request.POST.get("id") or 0).update(revocada=True)
+            registrar_auditoria(actor_tipo="usuario", accion="llave_api_revocada", entidad="usuario", entidad_id=None, detalle={})
+            messages.success(request, "Llave revocada. El asistente que la usaba ya no puede entrar.")
+            return redirect("cuentas:llaves_api")
+        if not request.user.check_password(request.POST.get("pin", "")):
+            messages.error(request, "PIN incorrecto.")
+        elif receptor.llaves_api.filter(revocada=False).count() >= 5:
+            messages.error(request, "Tienes 5 llaves activas. Revoca una antes de crear otra.")
+        else:
+            llave, hash_ = api_mod.nueva_llave()
+            nombre = (request.POST.get("nombre") or "Asistente").strip()[:60] or "Asistente"
+            LlaveApi.objects.create(receptor=receptor, nombre=nombre, prefijo=llave[:10], hash=hash_)
+            registrar_auditoria(actor_tipo="usuario", accion="llave_api_creada", entidad="usuario", entidad_id=None, detalle={})
+            nueva = llave
+    return render(request, "cuentas/llaves_api.html", {
+        "llaves": receptor.llaves_api.filter(revocada=False),
+        "nueva": nueva,
+        "api_url": request.build_absolute_uri("/api/v1/"),
+        "active_tab": "perfil",
+    })

@@ -504,3 +504,19 @@ def editar_solicitud(*, receptor: Receptor, solicitud: SolicitudCobro, concepto:
     registrar_auditoria(actor_tipo="usuario", accion="editar_cobro", entidad="solicitud_cobro", entidad_id=sb_sol_id,
                         detalle={"codigo": sol.codigo, "monto_total": total})
     return sol
+
+
+def confirmar_propuesta(*, receptor: Receptor, solicitud: SolicitudCobro) -> SolicitudCobro:
+    """La persona aprueba en la app un cobro que propuso un asistente. Recién ahí acepta pagos."""
+    with transaction.atomic():
+        sol = SolicitudCobro.objects.select_for_update().get(pk=solicitud.pk, receptor=receptor)
+        if sol.estado != "propuesta":
+            raise DomainError("Este cobro ya no espera confirmación.")
+        duracion = max(sol.vence_en - sol.created_at, timedelta(minutes=5))
+        sol.estado = "pendiente"
+        sol.vence_en = timezone.now() + duracion  # el plazo corre desde que se confirma
+        sol.save(update_fields=["estado", "vence_en"])
+    sb_sol_id = sync_solicitud_cobro(sol)
+    registrar_auditoria(actor_tipo="usuario", accion="confirmar_propuesta", entidad="solicitud_cobro",
+                        entidad_id=sb_sol_id, detalle={"codigo": sol.codigo, "monto_total": sol.monto_total_clp})
+    return sol

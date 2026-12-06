@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Conectar asistente — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head">
+  <h1>Conectar asistente</h1>
+  <p>Con una llave, un asistente (por ejemplo, vía MCP) puede escanear boletas, preparar cobros y ver quién te pagó. Nunca mueve plata: todo cobro que prepare queda <b>por confirmar</b> hasta que lo apruebes aquí.</p>
+</div>
+
+{% if nueva %}
+<section class="m-card m-llave-nueva">
+  <div class="t">Tu llave nueva</div>
+  <p>Cópiala ahora: no la volveremos a mostrar. Trátala como tu PIN.</p>
+  <code id="llaveTxt">{{ nueva }}</code>
+  <button type="button" class="m-btn primary" id="copiarLlave">Copiar llave</button>
+  <p class="m-hint-sm">Configura el MCP con <code>SDPAY_API_URL={{ api_url }}</code> y <code>SDPAY_API_KEY</code> con esta llave.</p>
+</section>
+{% endif %}
+
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <input type="hidden" name="accion" value="crear">
+  <div>
+    <label class="m-label" for="nombre">Nombre de la llave</label>
+    <input id="nombre" name="nombre" maxlength="60" placeholder="Ej: Claude en mi computador" class="m-input" />
+  </div>
+  {% include "partials/pin_input.html" with nombre="pin" id="pin" etiqueta="Confirma con tu PIN" autocomplete="current-password" %}
+  <button type="submit" class="m-cta inline">Crear llave</button>
+</form>
+
+<section class="m-card">
+  <div class="m-section-title">Llaves activas</div>
+  <div class="m-list">
+    {% for k in llaves %}
+      <div class="m-li"><div><div class="t">{{ k.nombre }}</div><div class="s m-hint-sm">{{ k.prefijo }}… · creada {{ k.creada|date:"d.m.Y" }}{% if k.ultimo_uso %} · último uso {{ k.ultimo_uso|date:"d.m.Y H:i" }}{% else %} · sin uso{% endif %}</div></div>
+        <form method="post" onsubmit="return confirm('¿Revocar esta llave? El asistente que la usa dejará de funcionar.');">{% csrf_token %}
+          <input type="hidden" name="accion" value="revocar"><input type="hidden" name="id" value="{{ k.pk }}">
+          <button type="submit" class="m-btn link" style="color:var(--pay-danger);min-height:36px">Revocar</button></form></div>
+    {% empty %}
+      <p class="m-note" style="padding:8px 0">Aún no tienes llaves.</p>
+    {% endfor %}
+  </div>
+</section>
+<a href="{% url 'cuentas:alta_receptor' %}" class="m-btn link">Volver a mi perfil</a>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const b = document.getElementById("copiarLlave");
+    if (!b) return;
+    b.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("llaveTxt").textContent); b.textContent = "¡Copiada!"; } catch (_) {} };
+  })();
+</script>
+{% endblock %}

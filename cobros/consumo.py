@@ -113,7 +113,8 @@ def calcular_reparto(*, items: list[dict], personas: list[str], asignaciones: li
 def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: list, personas: list[str],
                             asignaciones: list[list[int]], propina_clp: int, propina_modo: str,
                             lectura: dict | None = None, minutos_vencimiento: int = 120,
-                            contacto_ids: list | None = None, yo_index: int | None = None) -> SolicitudCobro:
+                            contacto_ids: list | None = None, yo_index: int | None = None,
+                            estado_inicial: str = "pendiente", origen: str = "boleta") -> SolicitudCobro:
     """yo_index: la persona que es el receptor ("Yo"). Su consumo entra al reparto, pero no se le cobra:
     ya pagó la cuenta en el local. El cobro es solo por lo que deben los demás."""
     items = normalizar_items(items_raw)
@@ -161,7 +162,7 @@ def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: lis
             propina_clp=propina,
             propina_modo=propina_modo if propina else "ninguna",
             monto_total_clp=total,
-            estado="pendiente",
+            estado=estado_inicial,
             token_publico=generate_public_token(codigo),
             vence_en=timezone.now() + timedelta(minutes=max(5, int(minutos_vencimiento))),
         )
@@ -205,7 +206,7 @@ def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: lis
         )
 
     boleta = sol.boleta
-    sb_sol_id = sync_solicitud_cobro(sol, origen="boleta", boleta_meta={
+    sb_sol_id = sync_solicitud_cobro(sol, origen=origen, boleta_meta={
         "referencia_imagen": f"boleta:{sol.codigo}",
         "extraccion_json": boleta.extraccion_json,
         "total_extraido": boleta.total_leido_clp or total,
@@ -214,7 +215,7 @@ def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: lis
         "boleta": boleta,
     })
     registrar_auditoria(
-        actor_tipo="usuario", accion="crear_cobro_por_consumo", entidad="solicitud_cobro", entidad_id=sb_sol_id,
+        actor_tipo="agente" if origen == "agente" else "usuario", accion="crear_cobro_por_consumo", entidad="solicitud_cobro", entidad_id=sb_sol_id,
         detalle={"codigo": sol.codigo, "personas": len(a_cobrar), "monto_total": total, "propina_modo": sol.propina_modo,
                  "incluye_yo": yo is not None},
     )
