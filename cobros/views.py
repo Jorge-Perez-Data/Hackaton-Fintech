@@ -1,7 +1,7 @@
 import json
+import re
 
 import httpx
-import re
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 
@@ -60,6 +60,14 @@ def _grupo_fecha(fecha, hoy) -> str:
 
 
 @login_required
+def _nombres_pagadores(partes) -> str:
+    """Nombres reales de quienes pagan ("Ana, Beto y 2 más"), sin los genéricos."""
+    nombres = [p.pagador_alias for p in partes if p.pagador_alias and not re.match(r"^(Persona|Cliente|Pagador)\b", p.pagador_alias, re.I)]
+    if not nombres:
+        return ""
+    return ", ".join(nombres[:3]) + (f" y {len(nombres) - 3} más" if len(nombres) > 3 else "")
+
+
 def lista_cobros_view(request):
     from django.db.models import Count, Q
 
@@ -96,6 +104,7 @@ def lista_cobros_view(request):
             "avance": min(100, round(100 * pagado / c.monto_total_clp)) if c.monto_total_clp else 0,
             "personas": sum(1 for p in partes if p.estado != "vencida" or c.estado == "vencida") if c.modo != "single" else 0,
             "abierto": c.estado in ("pendiente", "parcial", "propuesta"),
+            "quienes": _nombres_pagadores(partes) if c.modo != "single" else "",
         })
 
     total_cobrado = sum(p.monto_clp for p in Parte.objects.filter(solicitud__receptor=receptor, estado="pagada"))

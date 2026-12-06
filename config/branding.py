@@ -49,3 +49,7 @@ DEFAULT_PAGADOR_EMAIL: str = f"pagador@{APP_DOMAIN}"
 DEFAULT_CLIENTE_EMAIL: str = f"cliente@{APP_DOMAIN}"
 DEMO_USER_EMAIL: str = os.environ.get("DEMO_USER_EMAIL", "").strip() or f"camila@{APP_DOMAIN}"
 DEMO_USER_PASSWORD: str = os.environ.get("DEMO_USER_PASSWORD", "").strip() or f"{APP_SLUG}2026"
+
+# Logo: archivo dentro de static/ (ej. "brand/logo.svg"). Vacío = se muestran las iniciales.
+# Ver static/brand/LEEME.txt para cambiar logo e íconos de la app instalada.
+APP_LOGO: str = os.environ.get("APP_LOGO", "").strip()

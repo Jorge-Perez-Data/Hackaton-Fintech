@@ -7,8 +7,10 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from cobros.models import Receptor
+from cobros.utils import make_qr_svg
 from cobros.supabase_sync import registrar_auditoria, sync_receptor
 from cobros.bancos import bancos_payku
 from cobros.utils import TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
@@ -115,11 +117,14 @@ def alta_receptor_view(request):
             messages.success(request, "Perfil de receptor guardado. Ya puedes cobrar con QR.")
             return redirect("cobros:crear")
 
+    qr_fijo_url = request.build_absolute_uri(reverse("publico:qr_fijo", args=[receptor.alias]))
     return render(
         request,
         "cuentas/alta_receptor.html",
         {
             "receptor": receptor,
+            "qr_fijo_url": qr_fijo_url,
+            "qr_fijo_svg": make_qr_svg(qr_fijo_url),
             "bancos": [(n, n) for n, _ in bancos_payku()],
             "tipos_cuenta": TIPOS_CUENTA,
             "active_tab": "perfil",

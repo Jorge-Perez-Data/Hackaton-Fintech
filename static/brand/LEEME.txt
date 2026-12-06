@@ -1,0 +1,21 @@
+# Cómo cambiar el logo
+
+1. Copia tu logo en esta carpeta, idealmente cuadrado y en SVG o PNG de 512×512, por ejemplo `static/brand/logo.svg`.
+2. En el `.env` (o en `cloudrun.env.yaml`), agrega:
+   ```
+   APP_LOGO=brand/logo.svg
+   ```
+3. Reinicia el servidor. El logo aparece en el encabezado, en el inicio de sesión y en el aviso "Instala la app". Si `APP_LOGO` está vacío, se muestran las iniciales (`APP_INITIALS`).
+
+## Ícono de la app instalada y favicon
+
+Reemplaza estos archivos en `static/icons/`, con el mismo nombre y tamaño:
+
+| Archivo | Tamaño | Uso |
+|---|---|---|
+| `icon-192.png` | 192×192 | Favicon y Android |
+| `icon-512.png` | 512×512 | Pantalla de carga en Android |
+| `icon-512-maskable.png` | 512×512, logo dentro del 80% central | Ícono adaptable de Android |
+| `apple-touch-icon.png` | 180×180, sin transparencia | iPhone |
+
+Después de cambiarlos, cambia `"sdpay-v1"` por `"sdpay-v2"` en `static/sw.js` para que los celulares que ya instalaron la app descarguen los nuevos.
