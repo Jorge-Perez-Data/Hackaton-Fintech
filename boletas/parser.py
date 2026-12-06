@@ -2,7 +2,8 @@
 Lectura de boletas: cliente del microservicio OCR (repo aparte de Javier).
 
 SD Pay no llama a ningún modelo de IA: envía la foto al servicio OCR y normaliza su respuesta.
-    POST {OCR_API_URL}/escanear/   multipart "boleta"   Authorization: Bearer {OCR_API_TOKEN}
+    1. POST {origen}/api/v1/auth/token  (client credentials, igual que el chatbot) -> JWT de 1 hora
+    2. POST {OCR_API_URL}/escanear/     multipart "boleta"   Authorization: Bearer <JWT>
     -> {comercio, fecha, lineas[{descripcion, cantidad, precio_unitario, total_linea}], items, subtotal_clp,
         propina_sugerida_clp, total_clp, requiere_revision, motivos_revision, notas, provider_usado, segundos, ...}
 
@@ -11,8 +12,10 @@ Sin OCR_API_URL, solo funciona la boleta de ejemplo (sin_red=True); no se invent
 """
 
 import re
+import threading
 import time
 from datetime import date
+from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
@@ -61,28 +64,78 @@ def detect_prompt_injection(text: str) -> str | None:
     return None
 
 
+_token_lock = threading.Lock()
+_token: dict = {"value": "", "exp": 0.0}
+
+
+def _auth_url() -> str:
+    if settings.OCR_AUTH_URL:
+        return settings.OCR_AUTH_URL
+    u = urlsplit(settings.OCR_API_URL)
+    return f"{u.scheme}://{u.netloc}/api/v1/auth/token"
+
+
+def _bearer(force: bool = False) -> str:
+    """JWT del servicio OCR (client credentials). Se reutiliza hasta 1 minuto antes de vencer."""
+    if not (settings.OCR_CLIENT_ID and settings.OCR_CLIENT_SECRET):
+        if settings.OCR_API_TOKEN:  # servicio antiguo con token fijo
+            return settings.OCR_API_TOKEN
+        raise OCRError("Faltan las credenciales del lector de boletas (OCR_CLIENT_ID / OCR_CLIENT_SECRET).")
+    with _token_lock:
+        if not force and _token["value"] and time.time() < _token["exp"] - 60:
+            return _token["value"]
+        try:
+            r = httpx.post(
+                _auth_url(),
+                data={"grant_type": "client_credentials", "client_id": settings.OCR_CLIENT_ID,
+                      "client_secret": settings.OCR_CLIENT_SECRET},
+                timeout=10.0,
+            )
+        except httpx.HTTPError as exc:
+            raise OCRError("No pudimos conectar con el lector de boletas.") from exc
+        if r.status_code == 401:
+            raise OCRError("El lector de boletas rechazó nuestras credenciales.")
+        if r.status_code == 503:
+            raise OCRError("El lector de boletas no tiene configurada su autenticación.")
+        if r.status_code != 200:
+            raise OCRError(f"El lector de boletas respondió {r.status_code} al pedir acceso.")
+        data = r.json()
+        _token["value"] = str(data["access_token"])
+        _token["exp"] = time.time() + int(data.get("expires_in") or 3600)
+        return _token["value"]
+
+
+def _detalle(data) -> str:
+    """Errores del servicio: {"detail": "..."} o, los de auth, {"detail": {"error_code", "message"}}."""
+    d = data.get("detail") if isinstance(data, dict) else None
+    if isinstance(d, dict):
+        d = d.get("message") or d.get("error_code")
+    return str(d or "")
+
+
 def _llamar_servicio(image_bytes: bytes, content_type: str, filename: str) -> dict:
-    headers = {"Accept": "application/json"}
-    if settings.OCR_API_TOKEN:
-        headers["Authorization"] = f"Bearer {settings.OCR_API_TOKEN}"
-    try:
-        r = httpx.post(
-            f"{settings.OCR_API_URL}/escanear/",
-            files={"boleta": (filename or "boleta.jpg", image_bytes, content_type or "image/jpeg")},
-            headers=headers,
-            timeout=httpx.Timeout(130.0, connect=10.0),  # el servicio prueba varios modelos
-        )
-    except httpx.TimeoutException as exc:
-        raise OCRError("El lector de boletas no respondió a tiempo.") from exc
-    except httpx.HTTPError as exc:
-        raise OCRError("No pudimos conectar con el lector de boletas.") from exc
+    for intento in (0, 1):  # si el token venció o se rotó la clave (401), uno nuevo y un reintento
+        headers = {"Accept": "application/json", "Authorization": f"Bearer {_bearer(force=intento == 1)}"}
+        try:
+            r = httpx.post(
+                f"{settings.OCR_API_URL}/escanear/",
+                files={"boleta": (filename or "boleta.jpg", image_bytes, content_type or "image/jpeg")},
+                headers=headers,
+                timeout=httpx.Timeout(130.0, connect=10.0),  # el servicio prueba varios modelos
+            )
+        except httpx.TimeoutException as exc:
+            raise OCRError("El lector de boletas no respondió a tiempo.") from exc
+        except httpx.HTTPError as exc:
+            raise OCRError("No pudimos conectar con el lector de boletas.") from exc
+        if r.status_code == 401 and intento == 0 and settings.OCR_CLIENT_ID:
+            continue
+        break
     try:
         data = r.json()
     except ValueError:
         data = {}
     if r.status_code >= 400:
-        detalle = data.get("detail") if isinstance(data, dict) else None
-        raise OCRError(str(detalle or f"El lector de boletas respondió {r.status_code}.")[:200])
+        raise OCRError((_detalle(data) or f"El lector de boletas respondió {r.status_code}.")[:200])
     if not isinstance(data, dict):
         raise OCRError("El lector de boletas devolvió un formato inesperado.")
     return data

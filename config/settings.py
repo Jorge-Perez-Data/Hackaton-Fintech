@@ -197,8 +197,12 @@ VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
 VAPID_CONTACT = os.environ.get("VAPID_CONTACT", f"mailto:soporte@{APP_DOMAIN}").strip()
 
 # OCR: microservicio externo (repo de Javier). SD Pay solo lo consume.
-OCR_API_URL = os.environ.get("OCR_API_URL", "").strip().rstrip("/")
-OCR_API_TOKEN = os.environ.get("OCR_API_TOKEN", "").strip()
+OCR_API_URL = os.environ.get("OCR_API_URL", "").strip().rstrip("/")  # p. ej. https://ocr.../boletas/api
+# Auth igual al chatbot: client credentials -> JWT. Por defecto, las mismas credenciales del chatbot.
+OCR_AUTH_URL = os.environ.get("OCR_AUTH_URL", "").strip()  # vacío = {origen de OCR_API_URL}/api/v1/auth/token
+OCR_CLIENT_ID = os.environ.get("OCR_CLIENT_ID", "").strip()
+OCR_CLIENT_SECRET = os.environ.get("OCR_CLIENT_SECRET", "").strip()
+OCR_API_TOKEN = os.environ.get("OCR_API_TOKEN", "").strip()  # solo para versiones antiguas del servicio (token fijo)
 
 # Chatbot "Habla con tu cuenta" (servicio externo: github.com/SirCodak/hackaton_Chatbot)
 CHATBOT_API_URL = os.environ.get("CHATBOT_API_URL", "").rstrip("/")  # ej. http://127.0.0.1:8001/api/v1
@@ -206,3 +210,7 @@ CHATBOT_CLIENT_ID = os.environ.get("CHATBOT_CLIENT_ID", "")
 CHATBOT_CLIENT_SECRET = os.environ.get("CHATBOT_CLIENT_SECRET", "")
 
 MAX_SINGLE_CHARGE_CLP = 5_000_000
+
+# OCR: si no tiene credenciales propias, usa las del chatbot (el equipo comparte AUTH_CLIENT_ID/SECRET)
+OCR_CLIENT_ID = OCR_CLIENT_ID or CHATBOT_CLIENT_ID
+OCR_CLIENT_SECRET = OCR_CLIENT_SECRET or CHATBOT_CLIENT_SECRET

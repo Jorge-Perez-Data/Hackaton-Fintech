@@ -31,3 +31,4 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+cloudrun.env.yaml

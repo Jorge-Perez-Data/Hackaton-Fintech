@@ -11,3 +11,4 @@ frontend/
 .git/
 .claude/
 *.log
+cloudrun.env.yaml

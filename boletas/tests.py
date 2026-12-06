@@ -3,6 +3,7 @@ from unittest import mock
 import httpx
 from django.test import SimpleTestCase, override_settings
 
+from boletas import parser as ocr
 from boletas.parser import OCRError, scan_receipt_image
 
 RESPUESTA = {
@@ -19,6 +20,7 @@ def _resp(status, data):
     return httpx.Response(status, json=data, request=httpx.Request("POST", "http://ocr/escanear/"))
 
 
+@override_settings(OCR_CLIENT_ID="", OCR_CLIENT_SECRET="", OCR_API_TOKEN="t0k")
 class OCRClienteTests(SimpleTestCase):
     def test_ejemplo_sin_red(self):
         r = scan_receipt_image(b"", sin_red=True)
@@ -66,4 +68,50 @@ class OCRClienteTests(SimpleTestCase):
         self.assertEqual(r["suma_items_clp"], 10000)
         self.assertTrue(r["suma_cuadrada"])
         self.assertEqual((r["provider_usado"], r["modelo"]), ("gemini", "gemini-flash-lite-latest"))
+
+
+def _tok(token="jwt-1", status=200):
+    body = {"access_token": token, "token_type": "bearer", "expires_in": 3600} if status == 200 else \
+        {"detail": {"error_code": "INVALID_CLIENT", "message": "Credenciales inválidas."}}
+    return httpx.Response(status, json=body, request=httpx.Request("POST", "http://ocr/api/v1/auth/token"))
+
+
+@override_settings(OCR_API_URL="https://ocr.test/boletas/api", OCR_CLIENT_ID="payku-front", OCR_CLIENT_SECRET="s3cr3t",
+                   OCR_AUTH_URL="", OCR_API_TOKEN="")
+class OCROAuthTests(SimpleTestCase):
+    def setUp(self):
+        ocr._token.update(value="", exp=0.0)
+
+    def test_pide_token_y_lo_reutiliza(self):
+        respuestas = [_tok("jwt-1"), _resp(200, RESPUESTA), _resp(200, RESPUESTA)]
+        with mock.patch("boletas.parser.httpx.post", side_effect=respuestas) as post:
+            scan_receipt_image(b"img")
+            scan_receipt_image(b"img")
+        urls = [c.args[0] for c in post.call_args_list]
+        self.assertEqual(urls, ["https://ocr.test/api/v1/auth/token",
+                                "https://ocr.test/boletas/api/escanear/", "https://ocr.test/boletas/api/escanear/"])
+        self.assertEqual(post.call_args_list[0].kwargs["data"],
+                         {"grant_type": "client_credentials", "client_id": "payku-front", "client_secret": "s3cr3t"})
+        self.assertEqual(post.call_args_list[2].kwargs["headers"]["Authorization"], "Bearer jwt-1")
+
+    def test_401_renueva_token_y_reintenta(self):
+        vencido = httpx.Response(401, json={"detail": {"error_code": "TOKEN_EXPIRED", "message": "Token expirado"}},
+                                 request=httpx.Request("POST", "https://ocr.test/boletas/api/escanear/"))
+        respuestas = [_tok("jwt-viejo"), vencido, _tok("jwt-nuevo"), _resp(200, RESPUESTA)]
+        with mock.patch("boletas.parser.httpx.post", side_effect=respuestas) as post:
+            r = scan_receipt_image(b"img")
+        self.assertEqual(r["comercio"], "Bar Uno")
+        self.assertEqual(post.call_args_list[3].kwargs["headers"]["Authorization"], "Bearer jwt-nuevo")
+
+    def test_credenciales_malas_mensaje_claro(self):
+        with mock.patch("boletas.parser.httpx.post", return_value=_tok(status=401)):
+            with self.assertRaisesMessage(OCRError, "rechazó nuestras credenciales"):
+                scan_receipt_image(b"img")
+
+    def test_error_de_auth_con_detail_objeto(self):
+        err = httpx.Response(401, json={"detail": {"error_code": "INVALID_TOKEN", "message": "Token inválido."}},
+                             request=httpx.Request("POST", "https://ocr.test/boletas/api/escanear/"))
+        with mock.patch("boletas.parser.httpx.post", side_effect=[_tok(), err, _tok(), err]):
+            with self.assertRaisesMessage(OCRError, "Token inválido."):
+                scan_receipt_image(b"img")
 
