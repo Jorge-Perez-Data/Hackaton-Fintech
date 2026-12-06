@@ -38,6 +38,13 @@ def escanear_boleta_view(request):
                     categoria="restaurante",
                     items=items,
                     incluir_propina_10=incluir_propina,
+                    origen="boleta",
+                    boleta_meta={
+                        "referencia_imagen": f"boleta:{concepto[:40]}",
+                        "extraccion_json": {"concepto": concepto, "items": items},
+                        "suma_items": sum(i["monto_clp"] for i in items),
+                        "validada": True,
+                    },
                 )
                 return redirect("cobros:detalle", solicitud_id=sol.id)
             except (ValueError, DomainError) as exc:

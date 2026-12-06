@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
 from cobros.services import DomainError, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.supabase_sync import get_saldo_receptor, registrar_auditoria, sync_solicitud_cobro
 from cobros.utils import make_qr_svg
 
 
@@ -199,6 +200,7 @@ def mi_plata_view(request):
     for p in pagos:
         por_concepto[p.solicitud.concepto] += p.monto_clp
     top_conceptos = sorted(por_concepto.items(), key=lambda kv: kv[1], reverse=True)[:5]
+    saldo_supabase = get_saldo_receptor(receptor)
 
     return render(
         request,
@@ -213,6 +215,7 @@ def mi_plata_view(request):
             "neto_vendedor": neto,
             "top_conceptos": top_conceptos,
             "pagos": pagos[:15],
+            "saldo_supabase": saldo_supabase,
             "active_tab": "plata",
         },
     )
@@ -264,6 +267,7 @@ def mcp_cobros_api(request):
                 monto_total_clp=int(body["monto_clp"]),
                 estado_inicial="propuesta",  # Siempre 2 pasos desde MCP
                 idempotency_key=body.get("idempotency_key"),
+                origen="agente",
             )
             return JsonResponse(
                 {
@@ -292,4 +296,6 @@ def mcp_confirmar_cobro_api(request, solicitud_id: int):
     sol.estado = "pendiente"
     sol.save(update_fields=["estado"])
     EventoPago.objects.create(origen="mcp", estado_reportado="confirmada_humano", payload_sanitizado={"solicitud_id": sol.id})
+    sb_sol_id = sync_solicitud_cobro(sol, origen="agente")
+    registrar_auditoria(actor_tipo="agente", accion="confirmar_cobro_humano", entidad="solicitud_cobro", entidad_id=sb_sol_id, detalle={"codigo": sol.codigo})
     return JsonResponse({"id": sol.id, "codigo": sol.codigo, "estado": sol.estado, "public_pay_url": sol.public_pay_url})

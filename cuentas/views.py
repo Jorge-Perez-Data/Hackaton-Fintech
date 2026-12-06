@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.shortcuts import redirect, render
 
 from cobros.models import Receptor
+from cobros.supabase_sync import registrar_auditoria, sync_receptor
 from cobros.utils import BANCOS_CHILE, TIPOS_CUENTA, normalize_phone, normalize_rut, validate_chilean_rut
 
 
@@ -80,7 +81,9 @@ def registro_view(request):
                 first_name=partes[0],
                 last_name=partes[1] if len(partes) > 1 else "",
             )
-            Receptor.objects.create(user=user, alias=_unique_alias(nombre))
+            receptor = Receptor.objects.create(user=user, alias=_unique_alias(nombre))
+            sb_rec_id = sync_receptor(receptor)
+            registrar_auditoria(actor_tipo="usuario", accion="registro_usuario", entidad="receptor", entidad_id=sb_rec_id, detalle={"alias": receptor.alias})
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             messages.success(request, "Cuenta creada. Completa tus datos de receptor para empezar a cobrar.")
             return redirect("cuentas:alta_receptor")
@@ -119,6 +122,8 @@ def alta_receptor_view(request):
             receptor.verificado = True
             receptor.limite_monto_clp = 2_000_000
             receptor.save()
+            sb_rec_id = sync_receptor(receptor)
+            registrar_auditoria(actor_tipo="usuario", accion="alta_receptor", entidad="receptor", entidad_id=sb_rec_id, detalle={"alias": receptor.alias, "banco": receptor.banco})
             messages.success(request, "Perfil de receptor guardado. Ya puedes cobrar con QR.")
             return redirect("cobros:crear")
 

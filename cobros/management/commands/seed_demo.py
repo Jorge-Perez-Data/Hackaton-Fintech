@@ -6,6 +6,8 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from cobros.models import ItemBoleta, Parte, Receptor, SolicitudCobro
+from cobros.supabase_client import is_supabase_enabled
+from cobros.supabase_sync import sync_all_local_to_supabase
 from cobros.utils import generate_public_token
 
 
@@ -97,6 +99,14 @@ class Command(BaseCommand):
                 provider_tx_id="seed_diego",
                 medio_pago="Apple Pay",
                 paid_at=now - timedelta(hours=2),
+            )
+
+        if is_supabase_enabled():
+            counts = sync_all_local_to_supabase()
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Supabase sincronizado: {counts['receptores']} receptores, {counts['solicitudes']} solicitudes."
+                )
             )
 
         self.stdout.write(

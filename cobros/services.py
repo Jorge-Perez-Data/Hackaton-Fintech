@@ -8,6 +8,13 @@ from django.utils import timezone
 from cobros.models import EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
 from cobros.providers.base import PaymentProvider, PaymentProviderError
 from cobros.providers.payku import get_payment_provider
+from cobros.supabase_sync import (
+    registrar_auditoria,
+    sync_boleta_e_items,
+    sync_evento_pago,
+    sync_parte,
+    sync_solicitud_cobro,
+)
 from cobros.utils import generate_codigo, generate_public_token
 
 
@@ -28,6 +35,8 @@ def crear_solicitud_cobro(
     minutos_vencimiento: int = 30,
     estado_inicial: str = "pendiente",
     idempotency_key: str | None = None,
+    origen: str | None = None,
+    boleta_meta: dict | None = None,
 ) -> SolicitudCobro:
     if idempotency_key:
         existing = SolicitudCobro.objects.filter(idempotency_key=idempotency_key).first()
@@ -101,6 +110,14 @@ def crear_solicitud_cobro(
                 estado="pendiente",
             )
 
+    sb_sol_id = sync_solicitud_cobro(sol, origen=origen, boleta_meta=boleta_meta)
+    registrar_auditoria(
+        actor_tipo="agente" if origen == "agente" else "usuario",
+        accion="crear_solicitud_cobro",
+        entidad="solicitud_cobro",
+        entidad_id=sb_sol_id,
+        detalle={"codigo": sol.codigo, "modo": sol.modo, "monto_total": sol.monto_total_clp},
+    )
     return sol
 
 
@@ -189,6 +206,11 @@ def iniciar_pago_publico(
     parte.provider_tx_id = res.provider_tx_id
     parte.payment_url = res.payment_url
     parte.save(update_fields=["provider_tx_id", "payment_url"])
+    sb_pid = sync_parte(parte)
+    if solicitud.modo == "receipt":
+        sb_sol_id = sync_solicitud_cobro(solicitud)
+        if sb_sol_id:
+            sync_boleta_e_items(solicitud, sb_solicitud_id=sb_sol_id, parte_id_map={parte.id: sb_pid} if sb_pid else None)
     return parte
 
 
@@ -214,7 +236,7 @@ def verificar_y_aplicar_estado_parte(
         if locked.estado == "pagada":
             return locked
 
-        EventoPago.objects.create(
+        evento = EventoPago.objects.create(
             parte=locked,
             origen=origen,
             provider_event_key=event_key,
@@ -249,4 +271,14 @@ def verificar_y_aplicar_estado_parte(
             elif paid_sum > 0:
                 sol.estado = "parcial"
         sol.save(update_fields=["estado"])
-        return locked
+
+    sync_solicitud_cobro(sol)
+    sb_ev_id = sync_evento_pago(evento)
+    registrar_auditoria(
+        actor_tipo="sistema",
+        accion=f"pago_{reported}",
+        entidad="evento_pago",
+        entidad_id=sb_ev_id,
+        detalle={"codigo": sol.codigo, "parte_id": locked.id, "estado": locked.estado, "origen": origen},
+    )
+    return locked

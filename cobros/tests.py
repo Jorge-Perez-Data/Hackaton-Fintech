@@ -155,3 +155,77 @@ class AppDjangoFlowTests(TestCase):
         data = manifest_resp.json()
         self.assertEqual(data["short_name"], "PagoNuevo")
         self.assertEqual(data["name"], "PagoNuevo — Pagos al instante")
+
+    def test_supabase_sync_respeta_constraints_y_esquema_real(self):
+        from cobros.supabase_sync import (
+            EVENTO_ORIGEN_MAP,
+            PARTE_ESTADO_MAP,
+            SOLICITUD_ESTADO_MAP,
+            get_saldo_receptor,
+            mask_account,
+            sanitize_alias_for_supabase,
+            sync_solicitud_cobro,
+        )
+
+        # Verificar reglas de CHECK constraints de Supabase
+        self.assertEqual(sanitize_alias_for_supabase("Camila-Rojas!"), "camila_rojas")
+        self.assertRegex(sanitize_alias_for_supabase("a"), r"^[a-z0-9_]{3,30}$")
+        self.assertEqual(mask_account("18456789"), "****6789")
+        self.assertEqual(SOLICITUD_ESTADO_MAP["propuesta"], "borrador")
+        self.assertEqual(PARTE_ESTADO_MAP["iniciada"], "pendiente")
+        self.assertEqual(EVENTO_ORIGEN_MAP["polling"], "sondeo")
+
+        # Cliente fake en memoria para validar payloads reales enviados a Supabase
+        class FakeSupabaseClient:
+            def __init__(self):
+                self.calls = []
+                self.seq = 1
+
+            def upsert(self, table, payload, on_conflict):
+                self.calls.append(("upsert", table, payload, on_conflict))
+                row = dict(payload)
+                row["id"] = self.seq
+                self.seq += 1
+                return [row]
+
+            def insert(self, table, payload):
+                self.calls.append(("insert", table, payload))
+                row = dict(payload)
+                row["id"] = self.seq
+                self.seq += 1
+                return [row]
+
+            def select(self, table, params=None):
+                self.calls.append(("select", table, params))
+                if table == "receptor":
+                    return [{"id": 7}]
+                if table == "saldo_receptor":
+                    return [{"receptor_id": 7, "por_retirar": 30400, "retirado": 0}]
+                return []
+
+        from cobros.services import crear_solicitud_cobro
+
+        sol = crear_solicitud_cobro(
+            receptor=self.receptor,
+            concepto="Café de prueba",
+            modo="single",
+            monto_total_clp=4500,
+            estado_inicial="propuesta",
+            origen="agente",
+        )
+        fake = FakeSupabaseClient()
+        sb_id = sync_solicitud_cobro(sol, origen="agente", client=fake, raise_errors=True)
+        self.assertIsNotNone(sb_id)
+        tables_written = [c[1] for c in fake.calls if c[0] == "upsert"]
+        self.assertEqual(tables_written, ["usuario", "receptor", "solicitud_cobro", "parte"])
+
+        sol_payload = [c[2] for c in fake.calls if c[1] == "solicitud_cobro"][0]
+        self.assertEqual(sol_payload["estado"], "borrador")
+        self.assertEqual(sol_payload["origen"], "agente")
+
+        parte_payload = [c[2] for c in fake.calls if c[1] == "parte"][0]
+        self.assertIsNone(parte_payload["proveedor_tx_id"])
+        self.assertIsNone(parte_payload["orden_ext"])
+
+        saldo = get_saldo_receptor(self.receptor, client=fake)
+        self.assertEqual(saldo["por_retirar"], 30400)

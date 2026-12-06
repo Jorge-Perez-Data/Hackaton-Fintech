@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -140,6 +141,10 @@ QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET", "dev-qr-hmac-secret-change-me"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
 SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+_running_tests = "test" in sys.argv
+SUPABASE_SYNC_ENABLED = (
+    os.environ.get("SUPABASE_SYNC_ENABLED", "false" if _running_tests else "true").strip().lower() == "true"
+)
 
 # Payku Sandbox (solo sandbox en hackathon)
 PAYKU_BASE_URL = os.environ.get("PAYKU_BASE_URL", "https://des.payku.cl/api").rstrip("/")

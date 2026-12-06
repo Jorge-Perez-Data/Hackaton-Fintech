@@ -69,6 +69,16 @@ class SupabaseRestClient:
             )
         return self._handle(resp) or []
 
+    def upsert(self, table: str, payload: dict | list[dict], on_conflict: str) -> list[dict]:
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(
+                f"{self.rest_url}/{table}",
+                params={"on_conflict": on_conflict},
+                json=payload,
+                headers=self._headers(prefer="resolution=merge-duplicates,return=representation"),
+            )
+        return self._handle(resp) or []
+
     def update(self, table: str, filters: dict, payload: dict) -> list[dict]:
         with httpx.Client(timeout=15.0) as client:
             resp = client.patch(
@@ -87,6 +97,14 @@ class SupabaseRestClient:
                 headers=self._headers(prefer="return=representation"),
             )
         return self._handle(resp) or []
+
+
+def is_supabase_enabled() -> bool:
+    return bool(
+        getattr(settings, "SUPABASE_SYNC_ENABLED", False)
+        and getattr(settings, "SUPABASE_URL", "")
+        and (getattr(settings, "SUPABASE_SECRET_KEY", "") or getattr(settings, "SUPABASE_ANON_KEY", ""))
+    )
 
 
 def get_supabase_client() -> SupabaseRestClient:

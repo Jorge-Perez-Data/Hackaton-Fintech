@@ -21,6 +21,17 @@
     </div>
   </div>
 
+  {% if saldo_supabase %}
+    <section class="bg-white rounded-2xl border border-[#DBEAFE] p-4 space-y-2 text-xs shadow-sm">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-[#0F172A]">Saldo en vivo (Supabase)</h2>
+        <span class="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-medium">saldo_receptor</span>
+      </div>
+      <div class="flex justify-between text-[#475569]"><span>Por retirar</span><span class="tabular-nums font-semibold text-[#047857]">{{ saldo_supabase.por_retirar|clp }}</span></div>
+      <div class="flex justify-between text-[#475569]"><span>Retirado (PayOut)</span><span class="tabular-nums font-medium">{{ saldo_supabase.retirado|clp }}</span></div>
+    </section>
+  {% endif %}
+
   <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2 text-xs shadow-sm">
     <div class="flex items-center justify-between">
       <h2 class="font-semibold text-[#0F172A]">Comprobante de ingresos</h2>
