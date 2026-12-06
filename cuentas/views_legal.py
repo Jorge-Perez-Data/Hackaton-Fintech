@@ -80,18 +80,18 @@ def privacidad_datos_view(request):
     })
 
 
-def _password_ok(request) -> bool:
-    if request.user.check_password(request.POST.get("password", "")):
+def _pin_ok(request) -> bool:
+    if request.user.check_password(request.POST.get("pin", "")):
         return True
-    messages.error(request, "La contraseña no es correcta.")
+    messages.error(request, "El PIN no es correcto.")
     return False
 
 
 @login_required
 @require_POST
 def descargar_datos_view(request):
-    """Derecho de acceso y portabilidad: todos tus datos en JSON. Pide la contraseña de nuevo."""
-    if not _password_ok(request):
+    """Derecho de acceso y portabilidad: todos tus datos en JSON. Pide el PIN de nuevo."""
+    if not _pin_ok(request):
         return redirect("cuentas:privacidad_datos")
     u = request.user
     r = getattr(u, "receptor", None)
@@ -110,6 +110,9 @@ def descargar_datos_view(request):
         } for s in r.solicitudes.prefetch_related("partes").all()] if r else [],
         "retiros": [{"monto_clp": p.monto_clp, "estado": p.estado, "creado": p.created_at.isoformat()}
                     for p in r.payouts.all()] if r else [],
+        "llaves_asistente": [{"nombre": k.nombre, "creada": k.creada.isoformat(), "revocada": k.revocada,
+                              "ultimo_uso": k.ultimo_uso.isoformat() if k.ultimo_uso else None}
+                             for k in r.llaves_api.all()] if r else [],
         "consentimientos": [{"documento": c.get_tipo_display(), "version": c.version, "aceptado": c.aceptado,
                              "fecha": c.created_at.isoformat()} for c in u.consentimientos.all()],
     }
@@ -126,7 +129,7 @@ def eliminar_cuenta_view(request):
     """Derecho de supresión. Los registros de pagos se conservan por obligación legal, desvinculados de tu identidad."""
     from cuentas.borrado import BorradoBloqueado, eliminar_cuenta
 
-    if not _password_ok(request):
+    if not _pin_ok(request):
         return redirect("cuentas:privacidad_datos")
     if request.POST.get("confirmacion", "").strip().upper() != "ELIMINAR":
         messages.error(request, "Escribe ELIMINAR para confirmar.")

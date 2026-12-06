@@ -52,7 +52,10 @@ class AsistenteTests(TestCase):
             body = b"".join(r.streaming_content).decode()
         self.assertIn("Tienes $1.000", body)
         self.assertEqual(calls["token"], ("http://bot.test/api/v1/auth/token", "sdpay"))
-        self.assertEqual(calls["stream"], ("http://bot.test/api/v1/chat/stream", {"message": "¿saldo?", "user_id": "sdpay-cami"}, "Bearer tok"))
+        url, payload, auth = calls["stream"]
+        self.assertEqual((url, auth), ("http://bot.test/api/v1/chat/stream", "Bearer tok"))
+        self.assertEqual({k: payload[k] for k in ("message", "user_id")}, {"message": "¿saldo?", "user_id": "sdpay-cami"})
+        self.assertTrue(payload["sdpay_token"].startswith("sdpt_"))
 
     @override_settings(**CFG)
     def test_error_de_conexion_se_vuelve_evento_legible(self):
@@ -77,7 +80,9 @@ class AsistenteTests(TestCase):
         with mock.patch("asistente.client.httpx.post", return_value=tok), mock.patch("asistente.client.httpx.stream", fake_stream):
             r = self.c.post("/asistente/stream/", json.dumps({"message": "hola", "voz": "es"}), content_type="application/json")
             body = b"".join(r.streaming_content).decode()
-        self.assertEqual(calls["stream"], ("http://bot.test/api/v1/chat/stream-voz", {"message": "hola", "user_id": "sdpay-cami", "voz": "es"}))
+        url, payload = calls["stream"]
+        self.assertEqual(url, "http://bot.test/api/v1/chat/stream-voz")
+        self.assertEqual({k: payload[k] for k in ("message", "user_id", "voz")}, {"message": "hola", "user_id": "sdpay-cami", "voz": "es"})
         self.assertIn('"type": "audio"', body)
 
     @override_settings(**CFG)

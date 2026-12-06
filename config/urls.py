@@ -62,6 +62,7 @@ urlpatterns = [
     path("", root_redirect, name="root"),
     path("privacidad/", legal_views.privacidad_view, name="legal_privacidad"),
     path("terminos/", legal_views.terminos_view, name="legal_terminos"),
+    path("api/v1/", include(("cobros.api_urls", "api"), namespace="api")),
     path("cuentas/", include(("cuentas.urls", "cuentas"), namespace="cuentas")),
     path("cobros/", include(("cobros.urls", "cobros"), namespace="cobros")),
     path("asistente/", include(("asistente.urls", "asistente"), namespace="asistente")),

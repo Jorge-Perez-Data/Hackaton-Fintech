@@ -48,6 +48,7 @@ def eliminar_cuenta(user) -> None:
             # Cobros abiertos sin pagos: se cancelan para que sus links dejen de cobrar
             SolicitudCobro.objects.filter(receptor=r, estado__in=["pendiente", "propuesta"]).update(estado="cancelada")
             r.contactos.all().delete()
+            r.llaves_api.all().delete()  # ningún asistente puede seguir entrando con sus llaves
             r.alias = f"eliminado-{r.pk}-{secrets.token_hex(3)}"
             r.rut = r.banco = r.tipo_cuenta = r.numero_cuenta = r.telefono = ""
             r.payku_maclient_id = r.payku_marketplace_token = ""

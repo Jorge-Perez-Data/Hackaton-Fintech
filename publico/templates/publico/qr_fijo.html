@@ -1,24 +1,110 @@
-{% extends "base.html" %}
+{% extends "pay/base_pay.html" %}
 {% load clp %}
-{% block title %}QR Fijo — @{{ receptor.alias }} — {{ APP_NAME }}{% endblock %}
-{% block content %}
-<div class="space-y-4">
-  <div class="bg-white rounded-2xl border border-[#E5E7EB] p-4 text-center space-y-3 shadow-sm">
-    <div class="text-xs text-[#64748B]">QR fijo personal</div>
-    <h1 class="text-base font-semibold text-[#0F172A]">{{ receptor.user.get_full_name|default:receptor.alias }}</h1>
-    <div class="qr-frame p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] inline-block">{{ qr_svg|safe }}</div>
+{% block title %}{% if es_dueno %}Tu QR fijo{% else %}Pagarle a @{{ receptor.alias }}{% endif %} — {{ APP_NAME }}{% endblock %}
+
+{% block pay_content %}
+{% if es_dueno %}
+<section class="m-card">
+  <div class="m-hero">
+    {% include "pay/components/perfil.html" %}
+    <div class="m-concept">Tu QR fijo</div>
   </div>
-  <form method="post" class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3 shadow-sm">
-    {% csrf_token %}
-    <div>
-      <label class="block text-xs text-[#475569] mb-1">Monto a pagar (CLP)</label>
-      <input name="monto_clp" type="number" min="500" step="500" required placeholder="8000" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-lg font-bold tabular-nums" />
+  <div class="m-qr m-qr-fijo">{{ qr_svg|safe }}</div>
+  <p class="m-note" style="padding:12px 16px 0">Muéstralo o imprímelo. Quien lo escanee elige el monto, escribe su nombre y te paga con Payku.</p>
+  <div class="m-actions" style="padding:12px 14px 14px">
+    <button type="button" class="m-btn primary" id="copyQr">Copiar link</button>
+    <a href="?vista=pagador" class="m-btn">Ver como pagador</a>
+  </div>
+</section>
+{% elif not receptor.perfil_completo %}
+<section class="m-card">
+  <div class="m-hero">
+    {% include "pay/components/perfil.html" %}
+    <div class="m-state off">@{{ receptor.alias }} todavía no recibe pagos con QR</div>
+  </div>
+</section>
+{% else %}
+<form method="post" id="qrForm" class="contents" novalidate>
+  {% csrf_token %}
+  <section class="m-card">
+    <div class="m-hero">
+      {% include "pay/components/perfil.html" %}
+      <div class="m-concept">¿Cuánto le vas a pagar?</div>
+      <label class="m-amount-edit" for="monto">
+        <span class="sign">$</span>
+        <input id="monto" name="monto_clp" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Monto en pesos"
+               value="{{ form.monto_clp|default:'' }}" data-tope="{{ tope }}" />
+        <span class="cur">CLP</span>
+      </label>
+      <div class="m-chips" role="group" aria-label="Montos rápidos">
+        {% for m in montos_rapidos %}<button type="button" class="m-chip" data-monto="{{ m }}">{{ m|clp }}</button>{% endfor %}
+      </div>
+      <div class="m-hint" id="montoHint">Mínimo $500 · máximo {{ tope|clp }}</div>
     </div>
-    <div class="grid grid-cols-2 gap-2">
-      <input name="pagador_alias" value="Cliente" class="px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs" />
-      <input name="pagador_email" type="email" value="cliente@demo.cl" class="px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs" />
+    <div class="m-form" style="padding-top:4px">
+      <div>
+        <label class="m-label" for="nombre">Tu nombre</label>
+        <input id="nombre" name="pagador_alias" required maxlength="60" autocomplete="name" placeholder="Ej: Ana Soto" class="m-input" value="{{ form.pagador_alias|default:'' }}" />
+      </div>
+      <div>
+        <label class="m-label" for="motivo">Motivo <span class="opt">opcional</span></label>
+        <input id="motivo" name="motivo" maxlength="80" placeholder="Ej: Clase de yoga, almuerzo, arriendo" class="m-input" value="{{ form.motivo|default:'' }}" />
+      </div>
+      <details class="m-more" style="margin:0" {% if form.pagador_email %}open{% endif %}>
+        <summary>Recibir comprobante por correo</summary>
+        <input class="m-input" name="pagador_email" type="email" autocomplete="email" inputmode="email" placeholder="tu@correo.cl" value="{{ form.pagador_email|default:'' }}" />
+      </details>
     </div>
-    <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1D4ED8] text-white text-sm font-semibold">Pagar con Payku</button>
-  </form>
-</div>
+    <div class="m-table">
+      <div class="m-row"><span>Destinatario</span><span>@{{ receptor.alias }}</span></div>
+      <div class="m-row"><span>Método de pago</span><span>Lo eliges en Payku</span></div>
+    </div>
+  </section>
+  <div class="m-cta-bar"><div><button type="submit" class="m-cta" id="payBtn" disabled>Ingresa un monto</button></div></div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const copy = document.getElementById("copyQr");
+  if (copy) {
+    const url = "{{ qr_url|escapejs }}";
+    copy.onclick = async () => {
+      if (navigator.share) { try { await navigator.share({ title: "Págame con {{ APP_NAME|escapejs }}", url }); return; } catch (_) {} }
+      try { await navigator.clipboard.writeText(url); copy.textContent = "¡Copiado!"; setTimeout(() => (copy.textContent = "Copiar link"), 1500); } catch (_) {}
+    };
+  }
+  const form = document.getElementById("qrForm");
+  if (!form) return;
+  const monto = document.getElementById("monto"), nombre = document.getElementById("nombre"), btn = document.getElementById("payBtn");
+  const hint = document.getElementById("montoHint"), tope = parseInt(monto.dataset.tope, 10);
+  const fmt = (n) => n.toLocaleString("es-CL");
+  const valor = () => parseInt(monto.value.replace(/\D/g, "") || "0", 10);
+  function pintar() {
+    const v = valor(), n = nombre.value.trim().length >= 2;
+    monto.value = v ? fmt(v) : "";
+    monto.style.width = Math.max(1, (monto.value || "0").length) + 0.4 + "ch";
+    document.querySelectorAll(".m-chip").forEach((c) => c.classList.toggle("on", parseInt(c.dataset.monto, 10) === v));
+    let msg = "Mínimo $500 · máximo $" + fmt(tope), ok = false;
+    if (v && v < 500) msg = "El mínimo es $500";
+    else if (v > tope) msg = "El máximo es $" + fmt(tope);
+    else if (v) ok = true;
+    hint.textContent = msg; hint.classList.toggle("bad", !!v && !ok);
+    btn.disabled = !(ok && n);
+    btn.textContent = !ok ? "Ingresa un monto" : !n ? "Escribe tu nombre" : "Pagar $" + fmt(v);
+  }
+  monto.addEventListener("input", pintar);
+  nombre.addEventListener("input", pintar);
+  document.querySelectorAll(".m-chip").forEach((c) => c.addEventListener("click", () => { monto.value = c.dataset.monto; pintar(); if (!nombre.value.trim()) nombre.focus(); }));
+  form.addEventListener("submit", (e) => {
+    if (btn.disabled) { e.preventDefault(); return; }
+    monto.value = String(valor());
+    btn.setAttribute("aria-busy", "true"); btn.textContent = "Abriendo Payku…"; setTimeout(() => (btn.disabled = true), 0);
+  });
+  pintar();
+  if (!valor()) monto.focus();
+})();
+</script>
 {% endblock %}

@@ -1,3 +1,4 @@
+import re
 import json
 
 from django.conf import settings
@@ -46,29 +47,52 @@ def pagar_por_token_view(request, token_publico: str):
     return render(request, "publico/pagar.html", {"cobro": cobro, "hide_nav": True, "parte_sel": int(sel) if sel.isdigit() else None})
 
 
+MONTOS_RAPIDOS = (1000, 5000, 10000, 20000)
+
+
 def qr_fijo_receptor_view(request, alias: str):
+    """
+    QR fijo del receptor. Quien lo escanea elige el monto, escribe su nombre (y si quiere, el motivo
+    y su correo) y paga en Payku. El dueño, al abrir su propio link, ve el QR para mostrarlo.
+    """
     receptor = get_object_or_404(Receptor.objects.select_related("user"), alias=alias.lower())
+    tope = min(settings.MAX_SINGLE_CHARGE_CLP, receptor.limite_monto_clp)
+    es_dueno = request.user.is_authenticated and request.user.id == receptor.user_id and request.GET.get("vista") != "pagador"
+    form = {}
     if request.method == "POST":
+        form = request.POST
+        nombre = re.sub(r"\s+", " ", request.POST.get("pagador_alias", "")).strip()[:60]
+        motivo = re.sub(r"\s+", " ", request.POST.get("motivo", "")).strip()[:80]
+        email = request.POST.get("pagador_email", "").strip()[:120]
         try:
-            monto = int(request.POST.get("monto_clp") or 0)
+            monto = int(re.sub(r"[^0-9]", "", request.POST.get("monto_clp") or "") or 0)
+            if not receptor.perfil_completo:
+                raise DomainError(f"@{receptor.alias} todavía no puede recibir pagos.")
+            if len(nombre) < 2:
+                raise DomainError("Escribe tu nombre para que sepan quién pagó.")
+            if monto < 500:
+                raise DomainError("El monto mínimo es $500.")
+            if monto > tope:
+                raise DomainError(f"El monto máximo es ${tope:,}.".replace(",", "."))
             sol = crear_solicitud_cobro(
                 receptor=receptor,
-                concepto=f"Pago directo a @{receptor.alias}",
+                concepto=motivo or f"Pago de {nombre}",
                 modo="single",
                 monto_total_clp=monto,
                 categoria="qr_fijo",
             )
-            parte = iniciar_pago_publico(
-                solicitud=sol,
-                pagador_alias=request.POST.get("pagador_alias", "Cliente"),
-                pagador_email=request.POST.get("pagador_email", settings.DEFAULT_CLIENTE_EMAIL),
-            )
+            parte = iniciar_pago_publico(solicitud=sol, pagador_alias=nombre,
+                                         pagador_email=email or settings.DEFAULT_CLIENTE_EMAIL)
             return redirect(parte.payment_url)
         except (ValueError, DomainError) as exc:
             messages.error(request, str(exc))
 
-    qr_svg = make_qr_svg(request.build_absolute_uri())
-    return render(request, "publico/qr_fijo.html", {"receptor": receptor, "qr_svg": qr_svg, "hide_nav": True})
+    url = request.build_absolute_uri(request.path)
+    return render(request, "publico/qr_fijo.html", {
+        "receptor": receptor, "es_dueno": es_dueno, "qr_svg": make_qr_svg(url) if es_dueno else "",
+        "qr_url": url, "tope": tope, "montos_rapidos": [m for m in MONTOS_RAPIDOS if m <= tope], "form": form,
+        "hide_nav": True,
+    })
 
 
 def comprobante_view(request, token: str):

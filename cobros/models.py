@@ -334,3 +334,22 @@ class Consentimiento(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id} {self.tipo} v{self.version} {'✓' if self.aceptado else '✗'}"
+
+
+class LlaveApi(models.Model):
+    """Llave personal para que un asistente (MCP) use la API de SD Pay en nombre del receptor.
+    Solo guardamos el hash: la llave completa se muestra una sola vez al crearla."""
+
+    receptor = models.ForeignKey(Receptor, on_delete=models.CASCADE, related_name="llaves_api")
+    nombre = models.CharField(max_length=60, default="Asistente")
+    prefijo = models.CharField(max_length=16)
+    hash = models.CharField(max_length=64, unique=True)
+    creada = models.DateTimeField(auto_now_add=True)
+    ultimo_uso = models.DateTimeField(null=True, blank=True)
+    revocada = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-creada"]
+
+    def __str__(self):
+        return f"{self.nombre} ({self.prefijo}…)"

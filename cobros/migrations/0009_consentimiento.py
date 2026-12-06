@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('cobros', '0007_push_suscripcion'),
+        ('cobros', '0008_llave_api'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

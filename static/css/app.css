@@ -587,3 +587,43 @@ body {
 .theme-pay .m-consent-doc { align-items: center; text-decoration: none; color: inherit; }
 .theme-pay .m-consent-doc .t { color: var(--pay-trust); font-weight: 600; }
 .theme-pay .m-consent-doc .m-pill { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+/* QR fijo: el pagador elige el monto */
+.theme-pay .m-qr-fijo { border-bottom: 0; padding: 4px 16px 0; }
+.theme-pay .m-qr-fijo svg { display: block; margin: 0 auto; width: 240px; height: 240px; }
+.theme-pay .m-amount-edit { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin: 10px auto 4px; font-family: var(--mono); font-weight: 600; color: #111827; cursor: text; }
+.theme-pay .m-amount-edit .sign { font-size: 40px; }
+.theme-pay .m-amount-edit input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 44px; width: 2ch; min-width: 1.4ch; max-width: 9ch; text-align: center; color: inherit; padding: 0; }
+.theme-pay .m-amount-edit input::placeholder { color: #D1D5DB; }
+.theme-pay .m-amount-edit .cur { font-size: 16px; font-weight: 500; color: var(--pay-muted); margin-left: 4px; }
+.theme-pay .m-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.theme-pay .m-chip { min-height: 36px !important; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(58,86,196,.3); background: rgba(58,86,196,.06); color: var(--pay-trust); font-family: var(--mono); font-size: 14px; font-weight: 600; }
+.theme-pay .m-chip.on { background: var(--pay-trust); border-color: var(--pay-trust); color: #fff; }
+.theme-pay .m-hint { margin-top: 10px; font-size: 12px; color: var(--pay-muted); text-align: center; }
+.theme-pay .m-hint.bad { color: #B91C1C; font-weight: 600; }
+.theme-pay .m-label .opt { color: var(--pay-muted); font-weight: 400; font-size: 12px; }
+.theme-pay .m-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+.theme-pay .m-chip { padding: 0 4px; font-size: 13px; }
+/* PIN de 6 dígitos */
+.theme-pay .m-pin { position: relative; }
+.theme-pay .m-pin-input { font-family: var(--mono); font-size: 26px !important; letter-spacing: .55em; text-align: center; padding-left: .55em; padding-right: 64px; }
+.theme-pay .m-pin-input::placeholder { letter-spacing: .4em; color: #C7CBD3; }
+.theme-pay .m-pin-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px !important; padding: 0 10px; border-radius: 8px; color: var(--pay-trust); font-size: 13px; font-weight: 600; background: transparent; }
+.theme-pay .m-pin-ayuda { margin: 6px 2px 0; font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-pin-legacy { min-height: 32px !important; margin-top: 6px; padding: 0; background: none; border: 0; color: var(--pay-muted); font-size: 12px; text-decoration: underline; }
+
+/* Cobro propuesto por el asistente + llaves API */
+.theme-pay .m-propuesta { padding: 14px 16px; border: 1px solid rgba(58,86,196,.35); background: rgba(58,86,196,.05); }
+.theme-pay .m-propuesta .t, .theme-pay .m-llave-nueva .t { font-weight: 700; color: var(--pay-text); }
+.theme-pay .m-propuesta p, .theme-pay .m-llave-nueva p { margin: 4px 0 12px; font-size: 13px; color: var(--pay-muted); }
+.theme-pay .m-llave-nueva { padding: 14px 16px; display: grid; gap: 8px; border: 1px solid rgba(14,99,112,.4); }
+.theme-pay .m-llave-nueva code#llaveTxt { display: block; padding: 10px; border-radius: 8px; background: #F3F4F6; font-family: var(--mono); font-size: 12px; word-break: break-all; user-select: all; }
+.theme-pay .m-hint-sm { font-size: 12px; color: var(--pay-muted); }
+
+/* Chat: foto de boleta y tarjeta de cobro por confirmar */
+.theme-pay .m-chatbar.con-foto { grid-template-columns: 46px 46px 1fr 52px; }
+.theme-pay .m-chatbar.con-foto.sin-mic { grid-template-columns: 46px 1fr 52px; }
+.theme-pay .m-cobro-card { display: grid; gap: 6px; min-width: 240px; white-space: normal; border-color: rgba(58,86,196,.35) !important; }
+.theme-pay .m-cobro-card .t { font-weight: 700; }
+.theme-pay .m-cobro-card .s { font-size: 13px; color: var(--pay-muted); }
+.theme-pay .m-cobro-card .r { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-family: var(--mono); }
+.theme-pay .m-cobro-card .m-cta { margin-top: 6px; text-align: center; text-decoration: none; }

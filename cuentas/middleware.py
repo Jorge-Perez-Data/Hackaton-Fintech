@@ -1,13 +1,31 @@
 from django.conf import settings
 from django.shortcuts import redirect
 
-# Rutas que funcionan sin haber aceptado la versión vigente (salir, leer los documentos, pagar, webhooks)
-LIBRES = ("/cuentas/consentimiento/", "/cuentas/logout/", "/privacidad/", "/terminos/", "/static/", "/sw.js",
-          "/manifest.json", "/offline/", "/healthz", "/webhooks/", "/p/", "/c/", "/u/", "/admin/")
+from cuentas.pin import SESION_CREAR_PIN
+
+# Rutas que siempre funcionan (salir, leer los documentos, pagar, webhooks, estáticos)
+_BASE = ("/cuentas/logout/", "/privacidad/", "/terminos/", "/static/", "/sw.js", "/manifest.json", "/offline/",
+         "/healthz", "/webhooks/", "/admin/")
+LIBRES_PIN = _BASE + ("/cuentas/pin/",)
+LIBRES = _BASE + ("/cuentas/consentimiento/", "/cuentas/pin/", "/p/", "/c/", "/u/")
+
+
+class CrearPinMiddleware:
+    """Cuentas que entraron con su contraseña antigua: deben crear su PIN antes de usar la app."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if (getattr(request, "user", None) is not None and request.user.is_authenticated
+                and request.session.get(SESION_CREAR_PIN) and not request.path.startswith(LIBRES_PIN)):
+            return redirect("cuentas:crear_pin")
+        return self.get_response(request)
 
 
 class ConsentimientoMiddleware:
-    """Si cambió la versión de términos o privacidad, pide aceptarla antes de seguir usando la app."""
+    """Si cambió la versión de términos o privacidad, pide aceptarla antes de seguir usando la app.
+    Va después de CrearPinMiddleware: primero el PIN, después los términos."""
 
     def __init__(self, get_response):
         self.get_response = get_response

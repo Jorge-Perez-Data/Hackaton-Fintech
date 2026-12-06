@@ -17,7 +17,7 @@ class AppDjangoFlowTests(TestCase):
         self.user = User.objects.create_user(
             username=settings.DEMO_USER_EMAIL,
             email=settings.DEMO_USER_EMAIL,
-            password=settings.DEMO_USER_PASSWORD,
+            password=settings.DEMO_USER_PIN,
             first_name="Camila",
             last_name="Rojas",
         )
@@ -41,7 +41,7 @@ class AppDjangoFlowTests(TestCase):
     def test_login_django_auth_by_email_or_rut(self):
         for identifier in (settings.DEMO_USER_EMAIL, "18.456.789-K"):
             self.client.logout()
-            resp = self.client.post("/cuentas/login/", {"identifier": identifier, "password": settings.DEMO_USER_PASSWORD})
+            resp = self.client.post("/cuentas/login/", {"identifier": identifier, "pin": settings.DEMO_USER_PIN})
             self.assertEqual(resp.status_code, 302)
             self.assertEqual(resp.headers["Location"], "/cobros/")
 
@@ -55,7 +55,7 @@ class AppDjangoFlowTests(TestCase):
     def test_registro_y_alta_receptor(self):
         resp = self.client.post(
             "/cuentas/registro/",
-            {"nombre": "Diego Pérez", "email": "diego@nuevo.cl", "password": "password123", "acepta_terminos": "1", "acepta_privacidad": "1"},
+            {"nombre": "Diego Pérez", "email": "diego@nuevo.cl", "pin": "582039", "pin2": "582039", "acepta_terminos": "1", "acepta_privacidad": "1"},
         )
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp.headers["Location"], "/cuentas/receptor/")

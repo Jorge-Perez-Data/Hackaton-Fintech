@@ -16,7 +16,7 @@ def _cobro(receptor, estado, token):
 
 
 def _registro(c, **extra):
-    data = {"nombre": "Ana Soto", "email": "ana@correo.cl", "password": "clave123"}
+    data = {"nombre": "Ana Soto", "email": "ana@correo.cl", "pin": "582039", "pin2": "582039"}
     data.update(extra)
     return c.post("/cuentas/registro/", data)
 
@@ -47,7 +47,7 @@ class RegistroConsentimientoTests(TestCase):
 @override_settings(EXIGIR_CONSENTIMIENTO=True)
 class ReaceptacionTests(TestCase):
     def setUp(self):
-        self.u = User.objects.create_user(username="b@x.cl", email="b@x.cl", password="clave123")
+        self.u = User.objects.create_user(username="b@x.cl", email="b@x.cl", password="582039")
         Receptor.objects.create(user=self.u, alias="bx")
         self.c = Client(); self.c.force_login(self.u)
 
@@ -71,14 +71,14 @@ class ReaceptacionTests(TestCase):
 
 class DerechosTests(TestCase):
     def setUp(self):
-        self.u = User.objects.create_user(username="d@x.cl", email="d@x.cl", password="clave123", first_name="Dani")
+        self.u = User.objects.create_user(username="d@x.cl", email="d@x.cl", password="582039", first_name="Dani")
         self.r = Receptor.objects.create(user=self.u, alias="dani", rut="11111111-1", banco="BCI", numero_cuenta="123456", telefono="+56911111111")
         Contacto.objects.create(receptor=self.r, nombre="Ana", telefono="+56922222222")
         self.c = Client(); self.c.force_login(self.u)
 
     def test_descargar_datos_pide_clave_y_entrega_json(self):
-        self.assertEqual(self.c.post("/cuentas/privacidad/descargar/", {"password": "mala"}).status_code, 302)
-        r = self.c.post("/cuentas/privacidad/descargar/", {"password": "clave123"})
+        self.assertEqual(self.c.post("/cuentas/privacidad/descargar/", {"pin": "000000"}).status_code, 302)
+        r = self.c.post("/cuentas/privacidad/descargar/", {"pin": "582039", "pin2": "582039"})
         self.assertIn("attachment", r["Content-Disposition"])
         d = json.loads(r.content)
         self.assertEqual(d["perfil"]["rut"], "11111111-1")
@@ -86,7 +86,7 @@ class DerechosTests(TestCase):
 
     def test_eliminar_cuenta_anonimiza_y_conserva_pagos(self):
         sol = _cobro(self.r, "pendiente", "t1")
-        r = self.c.post("/cuentas/privacidad/eliminar/", {"password": "clave123", "confirmacion": "eliminar"})
+        r = self.c.post("/cuentas/privacidad/eliminar/", {"pin": "582039", "confirmacion": "eliminar"})
         self.assertRedirects(r, "/cuentas/login/", fetch_redirect_response=False)
         self.u.refresh_from_db(); self.r.refresh_from_db(); sol.refresh_from_db()
         self.assertFalse(self.u.is_active)
@@ -95,17 +95,54 @@ class DerechosTests(TestCase):
         self.assertTrue(self.r.alias.startswith("eliminado-"))
         self.assertFalse(Contacto.objects.filter(receptor=self.r).exists())
         self.assertEqual(sol.estado, "cancelada")  # el registro queda, el link ya no cobra
-        self.assertFalse(Client().login(username="d@x.cl", password="clave123"))
+        self.assertFalse(Client().login(username="d@x.cl", password="582039"))
 
     def test_no_elimina_con_saldo_por_retirar(self):
         sol = _cobro(self.r, "pagada", "t2")
         Parte.objects.create(solicitud=sol, monto_clp=5000, estado="pagada")
-        r = self.c.post("/cuentas/privacidad/eliminar/", {"password": "clave123", "confirmacion": "ELIMINAR"}, follow=True)
+        r = self.c.post("/cuentas/privacidad/eliminar/", {"pin": "582039", "confirmacion": "ELIMINAR"}, follow=True)
         self.assertContains(r, "por retirar")
         self.u.refresh_from_db()
         self.assertTrue(self.u.is_active)
 
     def test_eliminar_exige_escribir_eliminar(self):
-        self.c.post("/cuentas/privacidad/eliminar/", {"password": "clave123", "confirmacion": "si"})
+        self.c.post("/cuentas/privacidad/eliminar/", {"pin": "582039", "confirmacion": "si"})
         self.u.refresh_from_db()
         self.assertTrue(self.u.is_active)
+
+
+class PrivacidadConPinYLlavesTests(TestCase):
+    def setUp(self):
+        from cobros.api import nueva_llave
+        from cobros.models import LlaveApi, Receptor
+        self.u = User.objects.create_user(username="e@x.cl", email="e@x.cl", password="582039")
+        self.r = Receptor.objects.create(user=self.u, alias="eva")
+        self.llave, h = nueva_llave()
+        LlaveApi.objects.create(receptor=self.r, nombre="Claude", prefijo=self.llave[:10], hash=h)
+        self.c = Client(); self.c.force_login(self.u)
+
+    def test_descarga_incluye_llaves_sin_hash(self):
+        r = self.c.post("/cuentas/privacidad/descargar/", {"pin": "582039"})
+        self.assertEqual(r.status_code, 200)
+        txt = r.content.decode()
+        self.assertIn('"llaves_asistente"', txt)
+        self.assertIn("Claude", txt)
+        self.assertNotIn(self.llave[10:], txt)
+
+    def test_eliminar_borra_llaves(self):
+        from cobros.models import LlaveApi
+        self.c.post("/cuentas/privacidad/eliminar/", {"pin": "582039", "confirmacion": "ELIMINAR"})
+        self.assertFalse(LlaveApi.objects.exists())
+        self.assertEqual(Client().get("/api/v1/yo/", HTTP_AUTHORIZATION=f"Bearer {self.llave}").status_code, 401)
+
+
+@override_settings(EXIGIR_CONSENTIMIENTO=True)
+class OrdenPinConsentimientoTests(TestCase):
+    def test_primero_crea_pin_y_despues_acepta_terminos(self):
+        User.objects.create_user(username="v@x.cl", email="v@x.cl", password="clave-antigua")
+        c = Client()
+        r = c.post("/cuentas/login/", {"identifier": "v@x.cl", "pin": "clave-antigua"})
+        self.assertEqual(r.headers["Location"], "/cuentas/pin/")
+        self.assertEqual(c.get("/cobros/").headers["Location"], "/cuentas/pin/")
+        c.post("/cuentas/pin/", {"pin": "582039", "pin2": "582039"})
+        self.assertTrue(c.get("/cobros/").headers["Location"].startswith("/cuentas/consentimiento/"))

@@ -11,11 +11,11 @@ from cobros.models import Receptor
 
 class LoginCorreoORutTests(_TC):
     def setUp(self):
-        u = User.objects.create_user(username="ana@demo.cl", email="ana@demo.cl", password="clave123")
+        u = User.objects.create_user(username="ana@demo.cl", email="ana@demo.cl", password="482916")
         Receptor.objects.create(user=u, rut="18456789-K", alias="ana", telefono="+56911112222")
 
     def _entra(self, ident):
-        r = self.client.post("/cuentas/login/", {"identifier": ident, "password": "clave123"})
+        r = self.client.post("/cuentas/login/", {"identifier": ident, "pin": "482916"})
         ok = "_auth_user_id" in self.client.session
         self.client.logout()
         return ok
@@ -32,7 +32,7 @@ class LoginCorreoORutTests(_TC):
 
     def test_rut_invalido_o_clave_mala(self):
         self.assertFalse(self._entra("18456789-1"))
-        r = self.client.post("/cuentas/login/", {"identifier": "ana@demo.cl", "password": "mala"})
+        r = self.client.post("/cuentas/login/", {"identifier": "ana@demo.cl", "pin": "000001"})
         self.assertNotIn("_auth_user_id", self.client.session)
 
 
@@ -53,10 +53,10 @@ class RecuperarClaveTests(_TC):
         self.assertEqual(len(mail.outbox), 1)
         link = _re.search(r"https?://[^/]+(/cuentas/clave/nueva/\S+)", mail.outbox[0].body).group(1)
         r = self.client.get(link, follow=True)
-        self.assertContains(r, "Crea tu nueva contraseña")
-        r = self.client.post(r.redirect_chain[-1][0], {"new_password1": "nuevaClave99", "new_password2": "nuevaClave99"})
+        self.assertContains(r, "Crea tu nuevo PIN")
+        r = self.client.post(r.redirect_chain[-1][0], {"new_password1": "583920", "new_password2": "583920"})
         self.assertRedirects(r, "/cuentas/clave/lista/")
-        self.assertTrue(User.objects.get().check_password("nuevaClave99"))
+        self.assertTrue(User.objects.get().check_password("583920"))
         # El enlace sirve una sola vez
         self.assertContains(self.client.get(link, follow=True), "El enlace ya no sirve")
 

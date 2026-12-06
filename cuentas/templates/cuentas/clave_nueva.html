@@ -1,24 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Nueva contraseña — {{ APP_NAME }}{% endblock %}
+{% block title %}Nuevo PIN — {{ APP_NAME }}{% endblock %}
 {% block content %}
 {% if validlink %}
 <div class="m-auth-hero">
-  <h1>Crea tu nueva contraseña</h1>
-  <p>Usa al menos 6 caracteres y que no sea fácil de adivinar.</p>
+  <h1>Crea tu nuevo PIN</h1>
+  <p>6 números. Evita fechas, tu RUT o secuencias como 123456.</p>
 </div>
 <form method="post" class="m-card m-form">
   {% csrf_token %}
   <div>
-    <label class="m-label" for="id_new_password1">Nueva contraseña</label>
-    <input id="id_new_password1" name="new_password1" type="password" required autocomplete="new-password" class="m-input" />
+    {% include "partials/pin_input.html" with nombre="new_password1" id="id_new_password1" etiqueta="Nuevo PIN" autocomplete="new-password" %}
     {% for e in form.new_password1.errors %}<p class="m-note" style="color:var(--pay-danger);text-align:left">{{ e }}</p>{% endfor %}
   </div>
   <div>
-    <label class="m-label" for="id_new_password2">Repítela</label>
-    <input id="id_new_password2" name="new_password2" type="password" required autocomplete="new-password" class="m-input" />
+    {% include "partials/pin_input.html" with nombre="new_password2" id="id_new_password2" etiqueta="Repite tu PIN" autocomplete="new-password" %}
     {% for e in form.new_password2.errors %}<p class="m-note" style="color:var(--pay-danger);text-align:left">{{ e }}</p>{% endfor %}
   </div>
-  <button type="submit" class="m-cta inline">Guardar contraseña</button>
+  <button type="submit" class="m-cta inline">Guardar PIN</button>
 </form>
 {% else %}
 <div class="m-auth-hero">
