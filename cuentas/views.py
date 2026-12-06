@@ -30,13 +30,13 @@ def login_view(request):
         if user is not None:
             login(request, user)
             return redirect(request.GET.get("next") or "cobros:lista")
-        messages.error(request, "Credenciales inválidas. Prueba con tu correo, RUT o teléfono.")
+        messages.error(request, "Credenciales inválidas. Revisa tu correo o RUT y la contraseña.")
     return render(request, "cuentas/login.html", {"hide_nav": True})
 
 
 def sso_login_view(request, provider: str):
     """Google / Apple no están integrados: la ruta queda cerrada para no abrir sesiones sin verificar."""
-    messages.info(request, "Por ahora entra con tu correo, RUT o teléfono.")
+    messages.info(request, "Por ahora entra con tu correo o RUT.")
     return redirect("cuentas:login")
 
 

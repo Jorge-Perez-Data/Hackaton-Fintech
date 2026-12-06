@@ -393,6 +393,12 @@ def retirar_view(request):
                 p = get_object_or_404(Payout, pk=request.POST.get("payout_id"), receptor=receptor)
                 po.verificar_payout(p)
             else:
+                # Mover plata exige el paso de revisión y que el monto no haya cambiado entre medio
+                saldo_actual = po.calcular_saldo(receptor)["por_retirar_clp"]
+                if request.POST.get("confirmado") != "1":
+                    raise DomainError("Revisa y confirma el retiro antes de enviarlo.")
+                if str(saldo_actual) != request.POST.get("monto_esperado", ""):
+                    raise DomainError("Tu saldo cambió mientras confirmabas. Revísalo de nuevo.")
                 p = po.retirar(receptor)
                 if p.estado == "success":
                     messages.success(request, f"Listo: depositamos ${p.monto_clp:,} en {p.cuenta_enmascarada}.".replace(",", "."))
@@ -412,6 +418,8 @@ def retirar_view(request):
             "saldo": po.calcular_saldo(receptor),
             "cuenta": po.describir_cuenta(receptor) if po.cuenta_lista(receptor) else None,
             "payouts": receptor.payouts.prefetch_related("partes")[:20],
+            "confirmar": request.GET.get("confirmar") == "1",
+            "partes_retiro": list(po.partes_por_retirar(receptor)[:50]) if request.GET.get("confirmar") == "1" else [],
             "active_tab": "plata",
         },
     )

@@ -10,9 +10,9 @@
 <form method="post" class="m-card m-form">
   {% csrf_token %}
   <div>
-    <label class="m-label" for="identifier">Correo, RUT o teléfono</label>
+    <label class="m-label" for="identifier">Correo o RUT</label>
     <input id="identifier" name="identifier" type="text" required autocomplete="username" autocapitalize="none"
-           value="{{ DEMO_USER_EMAIL }}" placeholder="nombre@correo.cl" class="m-input" />
+           value="{{ DEMO_USER_EMAIL }}" placeholder="nombre@correo.cl o 12.345.678-9" class="m-input" />
   </div>
   <div>
     <label class="m-label" for="password">Contraseña</label>

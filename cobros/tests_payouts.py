@@ -60,6 +60,14 @@ class PayoutTests(TestCase):
         c.force_login(self.user)
         r = c.get("/cobros/retiros/")
         self.assertContains(r, "Retirar")
-        r = c.post("/cobros/retiros/", follow=True)
+        # Sin confirmar no mueve plata
+        c.post("/cobros/retiros/", follow=True)
+        self.assertFalse(Payout.objects.exists())
+        # Monto distinto al que vio en la revisión: tampoco
+        c.post("/cobros/retiros/", {"confirmado": "1", "monto_esperado": "999"})
+        self.assertFalse(Payout.objects.exists())
+        r = c.get("/cobros/retiros/?confirmar=1")
+        self.assertContains(r, "Confirmar y retirar")
+        r = c.post("/cobros/retiros/", {"confirmado": "1", "monto_esperado": "2000"}, follow=True)
         self.assertEqual(Payout.objects.get().estado, "success")
         self.assertContains(r, "Depositado")

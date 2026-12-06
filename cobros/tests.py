@@ -38,8 +38,8 @@ class AppDjangoFlowTests(TestCase):
         self.assertTrue(validate_chilean_rut("11.111.111-1"))
         self.assertFalse(validate_chilean_rut("18.456.789-0"))
 
-    def test_login_django_auth_by_email_rut_and_phone(self):
-        for identifier in (settings.DEMO_USER_EMAIL, "18.456.789-K", "+56 9 8765 4321"):
+    def test_login_django_auth_by_email_or_rut(self):
+        for identifier in (settings.DEMO_USER_EMAIL, "18.456.789-K"):
             self.client.logout()
             resp = self.client.post("/cuentas/login/", {"identifier": identifier, "password": settings.DEMO_USER_PASSWORD})
             self.assertEqual(resp.status_code, 302)

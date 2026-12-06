@@ -18,11 +18,36 @@
   </div>
 </section>
 
-{% if cuenta %}
+{% if cuenta and confirmar and saldo.por_retirar_clp > 0 %}
+  <section class="m-card">
+    <div class="m-section-title">Confirma tu retiro</div>
+    <div class="m-list">
+      {% for parte in partes_retiro %}
+        <div class="m-li" style="min-height:52px">
+          <div style="min-width:0"><div class="t">{{ parte.solicitud.concepto }}</div><div class="s">{{ parte.pagador_alias }} · {{ parte.solicitud.codigo }}</div></div>
+          <div class="v">{{ parte.monto_clp|clp }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="m-table">
+      <div class="m-row"><span>Total a depositar</span><span><b>{{ saldo.por_retirar_clp|clp }}</b></span></div>
+      <div class="m-row"><span>Cuenta</span><span>{{ cuenta }}</span></div>
+    </div>
+    <p class="m-note" style="padding:10px 14px;text-align:left">Payku deposita desde su wallet (sandbox). Una vez enviado no se puede deshacer desde SD Pay; si el banco lo rechaza, el saldo vuelve a quedar disponible.</p>
+  </section>
   <form method="post">
     {% csrf_token %}
-    <button type="submit" class="m-cta inline" {% if saldo.por_retirar_clp <= 0 %}disabled{% endif %}>Retirar {{ saldo.por_retirar_clp|clp }}</button>
+    <input type="hidden" name="confirmado" value="1">
+    <input type="hidden" name="monto_esperado" value="{{ saldo.por_retirar_clp }}">
+    <button type="submit" class="m-cta inline" onclick="this.disabled=true;this.textContent='Enviando…';this.form.submit()">Confirmar y retirar {{ saldo.por_retirar_clp|clp }}</button>
   </form>
+  <a href="{% url 'cobros:retirar' %}" class="m-btn link">Cancelar</a>
+{% elif cuenta %}
+  {% if saldo.por_retirar_clp > 0 %}
+    <a href="?confirmar=1" class="m-cta inline">Retirar {{ saldo.por_retirar_clp|clp }}</a>
+  {% else %}
+    <button class="m-cta inline" disabled>No tienes plata por retirar</button>
+  {% endif %}
   <a href="{% url 'cuentas:alta_receptor' %}" class="m-btn link">Cambiar cuenta</a>
 {% else %}
   <a href="{% url 'cuentas:alta_receptor' %}" class="m-cta inline">Registrar cuenta para recibir</a>
