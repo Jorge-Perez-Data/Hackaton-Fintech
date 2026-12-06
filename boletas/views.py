@@ -10,7 +10,7 @@ from cobros.consumo import RepartoError, crear_cobro_por_consumo
 from cobros.views import _get_receptor
 
 SESSION_KEY = "boleta_lectura"
-MAX_FOTO_BYTES = 8 * 1024 * 1024
+MAX_FOTO_BYTES = 15 * 1024 * 1024
 
 
 def _fecha_cl(valor) -> str:
@@ -35,7 +35,7 @@ def escanear_boleta_view(request):
                 elif not f:
                     messages.error(request, "Elige una foto de la boleta.")
                 elif f.size > MAX_FOTO_BYTES:
-                    messages.error(request, "La foto pesa más de 8 MB. Prueba con una más liviana.")
+                    messages.error(request, "La foto pesa más de 15 MB. Prueba con una más liviana.")
                 else:
                     lectura = scan_receipt_image(f.read(), f.content_type or "image/jpeg", f.name)
             except Exception as exc:
