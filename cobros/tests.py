@@ -152,7 +152,7 @@ class AppDjangoFlowTests(TestCase):
         self.assertNotIn("bank", clean["payer"])
         self.assertEqual(clean["payer"]["name"], "Ok")
 
-    @override_settings(APP_NAME="PagoNuevo", APP_INITIALS="PN", APP_TAGLINE="Pagos al instante")
+    @override_settings(APP_NAME="PagoNuevo", APP_INITIALS="PN", APP_TAGLINE="Pagos al instante", APP_LOGO="")
     def test_branding_centralizado_en_templates_y_manifest(self):
         login_resp = self.client.get("/cuentas/login/")
         self.assertEqual(login_resp.status_code, 200)
