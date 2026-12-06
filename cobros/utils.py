@@ -101,7 +101,8 @@ def generate_codigo() -> str:
 def make_qr_svg(url: str) -> str:
     buf = io.BytesIO()
     qr = segno.make(url, error="m")
-    qr.save(buf, kind="svg", xmldecl=False, scale=5, border=1, dark="#0F172A")
+    # omitsize: viewBox sin ancho/alto fijos, así el QR escala y queda centrado en su contenedor
+    qr.save(buf, kind="svg", xmldecl=False, scale=5, border=2, dark="#0F172A", omitsize=True)
     return buf.getvalue().decode("utf-8")
 
 
