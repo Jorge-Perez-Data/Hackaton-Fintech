@@ -125,11 +125,13 @@
   lectura.items.forEach((it) => {
     const q = it.cantidad || 1, pu = it.precio_unitario_clp || Math.floor(it.monto_clp / q);
     if (q > 1 && q <= 10 && pu * q === it.monto_clp) {
-      for (let i = 0; i < q; i++) items.push({ descripcion: it.descripcion, cantidad: 1, precio_unitario_clp: pu, monto_clp: pu, de: q });
+      for (let i = 0; i < q; i++) items.push({ descripcion: it.descripcion, cantidad: 1, precio_unitario_clp: pu, monto_clp: pu, de: q, n: i + 1 });
     } else {
       items.push({ descripcion: it.descripcion, cantidad: q, precio_unitario_clp: pu, monto_clp: it.monto_clp });
     }
   });
+  // "Bebida 1 de 2", "Bebida 2 de 2": cada unidad separada se distingue al asignarla
+  const etiqueta = (it) => (it.de ? `${it.descripcion} ${it.n} de ${it.de}` : it.descripcion);
   const contactos = JSON.parse(document.getElementById("contactos-data").textContent);
   // "Yo" = quien pagó la cuenta en el local: su consumo cuenta para el reparto, pero no se le cobra
   const YO = "yo";
@@ -157,7 +159,7 @@
       const left = el("div");
       const name = el("input", { class: "m-inline-text", value: it.descripcion, "aria-label": "Producto" });
       name.addEventListener("input", () => { it.descripcion = name.value; renderAssign(); });
-      left.append(name, el("div", { class: "s" }, it.de ? `1 de ${it.de} · ${fmt(it.precio_unitario_clp)} c/u` : (it.cantidad > 1 ? `${it.cantidad} × ${fmt(it.precio_unitario_clp)}` : "")));
+      left.append(name, el("div", { class: "s" }, it.de ? `${it.n} de ${it.de} · ${fmt(it.precio_unitario_clp)} c/u` : (it.cantidad > 1 ? `${it.cantidad} × ${fmt(it.precio_unitario_clp)}` : "")));
       const amt = el("input", { class: "m-inline-num", type: "number", inputmode: "numeric", min: "1", value: it.monto_clp, "aria-label": "Monto" });
       amt.addEventListener("input", () => { it.monto_clp = Math.max(0, parseInt(amt.value || "0", 10)); recalc(); });
       row.append(left, amt);
@@ -212,7 +214,7 @@
       const row = el("div", { class: "m-arow" });
       const info = el("div");
       const n = asign[i].size;
-      info.append(el("div", { class: "t" }, it.descripcion), el("div", { class: "s" }, fmt(it.monto_clp) + (n > 1 ? ` · ${fmt(it.monto_clp / n)} c/u` : "")));
+      info.append(el("div", { class: "t" }, etiqueta(it)), el("div", { class: "s" }, fmt(it.monto_clp) + (n > 1 ? ` · ${fmt(it.monto_clp / n)} c/u` : "")));
       const pills = el("div", { class: "m-pills" });
       personas.forEach((p, q) => {
         const on = asign[i].has(q);
@@ -236,8 +238,8 @@
     const sinAsignar = [];
     items.forEach((it, i) => {
       const qs = [...asign[i]].sort((a, b) => a - b);
-      if (!qs.length) { sinAsignar.push(it.descripcion); return; }
-      repartirIgual(it.monto_clp, qs.length).forEach((m, k) => { filas[qs[k]].consumo += m; filas[qs[k]].det.push(it.descripcion + (qs.length > 1 ? ` (1/${qs.length})` : "")); });
+      if (!qs.length) { sinAsignar.push(etiqueta(it)); return; }
+      repartirIgual(it.monto_clp, qs.length).forEach((m, k) => { filas[qs[k]].consumo += m; filas[qs[k]].det.push(etiqueta(it) + (qs.length > 1 ? ` (1/${qs.length})` : "")); });
     });
     if (propina && filas.length) {
       const ps = modo === "igual" ? repartirIgual(propina, filas.length) : repartirProp(propina, filas.map((f) => f.consumo));
@@ -275,7 +277,7 @@
     btn.disabled = !ok;
     btn.textContent = ok ? `Crear ${cobrar.length} cobro${cobrar.length > 1 ? "s" : ""} · ${fmt(totalCobro)}` : "Crear cobros";
     document.getElementById("payloadInput").value = JSON.stringify({
-      items: items.map(({ descripcion, cantidad, precio_unitario_clp, monto_clp }) => ({ descripcion, cantidad, precio_unitario_clp, monto_clp })),
+      items: items.map((it) => ({ descripcion: etiqueta(it), cantidad: it.cantidad, precio_unitario_clp: it.precio_unitario_clp, monto_clp: it.monto_clp })),
       personas, contacto_ids: personaContacto.map((c) => (c === YO ? null : c)), yo_index: yoIdx >= 0 ? yoIdx : null, asignaciones: asign.map((s) => [...s]), propina_clp: propina, propina_modo: modo,
     });
   }
