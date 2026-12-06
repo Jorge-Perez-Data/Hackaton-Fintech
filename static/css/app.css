@@ -580,3 +580,18 @@ body {
 .theme-pay .m-pin-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px !important; padding: 0 10px; border-radius: 8px; color: var(--pay-trust); font-size: 13px; font-weight: 600; background: transparent; }
 .theme-pay .m-pin-ayuda { margin: 6px 2px 0; font-size: 12px; color: var(--pay-muted); }
 .theme-pay .m-pin-legacy { min-height: 32px !important; margin-top: 6px; padding: 0; background: none; border: 0; color: var(--pay-muted); font-size: 12px; text-decoration: underline; }
+
+/* Huella / Face ID (passkeys) */
+.theme-pay .m-huella-login { padding: 14px 16px 6px; }
+.theme-pay .m-huella-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.theme-pay .m-huella-btn svg { width: 22px; height: 22px; }
+.theme-pay .m-huella-o { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-huella-o::before, .theme-pay .m-huella-o::after { content: ""; flex: 1; height: 1px; background: #E5E7EB; }
+.theme-pay .m-huella-err { margin: 8px 0 0; font-size: 13px; color: #B91C1C; }
+.theme-pay .m-huella-card { padding: 14px 16px; }
+.theme-pay .m-huella-pin { display: grid; gap: 8px; margin-top: 12px; }
+.theme-pay .m-huella-lista { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid #F1F2F4; }
+.theme-pay .m-huella-lista li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #F1F2F4; }
+.theme-pay .m-huella-lista .t { font-weight: 600; font-size: 14px; color: var(--pay-text); }
+.theme-pay .m-huella-lista .s { font-size: 12px; color: var(--pay-muted); }
+.theme-pay .m-huella-quitar { min-height: 36px !important; width: auto; color: #B91C1C; }

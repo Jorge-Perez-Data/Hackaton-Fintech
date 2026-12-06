@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load clp %}
+{% load clp static %}
 {% block title %}Mi perfil — {{ APP_NAME }}{% endblock %}
 {% block content %}
 <section class="m-card">
@@ -81,10 +81,49 @@
   <span class="m-btn m-remind-btn" aria-hidden="true">Cambiar</span>
 </a>
 
+<section class="m-card m-huella-card" id="huellaCard">
+  <div class="m-remind" style="padding:0">
+    <div style="min-width:0"><div class="t">Huella o Face ID</div>
+      <div class="s" id="huellaEstado">Entra sin escribir tu PIN. Tu huella nunca sale del teléfono.</div></div>
+    <button type="button" class="m-btn m-remind-btn" id="huellaActivar">Activar</button>
+  </div>
+  <div class="m-huella-pin" id="huellaPinBox" hidden>
+    <label class="m-label" for="huellaPin">Confirma con tu PIN</label>
+    <div class="m-pin"><input id="huellaPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"
+      placeholder="••••••" class="m-input m-pin-input" /></div>
+    <button type="button" class="m-cta inline" id="huellaOk">Continuar</button>
+  </div>
+  <p class="m-huella-err" id="huellaErr" role="alert" hidden></p>
+  {% if llaves %}<ul class="m-huella-lista">
+    {% for k in llaves %}<li><div><div class="t">{{ k.nombre }}</div><div class="s">Activada {{ k.creada|date:"d.m.Y" }}{% if k.ultimo_uso %} · último uso {{ k.ultimo_uso|date:"d.m.Y" }}{% endif %}</div></div>
+      <form method="post" action="{% url 'cuentas:huella_borrar' k.pk %}">{% csrf_token %}<button type="submit" class="m-btn link m-huella-quitar">Quitar</button></form></li>{% endfor %}
+  </ul>{% endif %}
+</section>
+
 <form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/huella.js' %}"></script>
+<script>
+  (async function () {
+    const card = document.getElementById("huellaCard"), act = document.getElementById("huellaActivar"), box = document.getElementById("huellaPinBox");
+    const pin = document.getElementById("huellaPin"), ok = document.getElementById("huellaOk"), err = document.getElementById("huellaErr");
+    const estado = document.getElementById("huellaEstado");
+    if (!(await Huella.disponible())) { act.hidden = true; estado.textContent = "Este equipo no tiene huella ni Face ID disponibles. Sigues entrando con tu PIN."; return; }
+    if (Huella.activada()) { act.textContent = "Activada"; act.disabled = true; estado.textContent = "En este equipo entras con huella o Face ID. Tu PIN sigue sirviendo."; }
+    act.onclick = () => { box.hidden = false; pin.focus(); };
+    pin.addEventListener("input", () => (pin.value = pin.value.replace(/\D/g, "").slice(0, 6)));
+    ok.onclick = async () => {
+      if (pin.value.length !== 6) { err.textContent = "Escribe tu PIN de 6 dígitos."; err.hidden = false; return; }
+      ok.disabled = true; err.hidden = true;
+      try { await Huella.activar(pin.value); location.reload(); }
+      catch (e) { err.textContent = Huella.mensaje(e); err.hidden = false; }
+      finally { ok.disabled = false; pin.value = ""; }
+    };
+    card.querySelectorAll(".m-huella-quitar").forEach((b) => b.addEventListener("click", () => Huella.olvidar()));
+  })();
+</script>
 <script>
   (function () {
     const d = document.getElementById("qrDialog");

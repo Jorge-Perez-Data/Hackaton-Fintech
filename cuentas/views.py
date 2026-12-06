@@ -185,6 +185,100 @@ def alta_receptor_view(request):
             "qr_fijo_svg": make_qr_svg(qr_fijo_url),
             "bancos": [(n, n) for n, _ in bancos_payku()],
             "tipos_cuenta": TIPOS_CUENTA,
+            "llaves": request.user.llaves_acceso.all(),
             "active_tab": "perfil",
         },
     )
+
+
+# --- Huella / Face ID (passkeys). El PIN sigue siendo siempre la alternativa. ---
+import json as _json
+
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from cuentas import huella
+from cuentas.models import LlaveAcceso
+
+
+def _json_body(request) -> dict:
+    try:
+        data = _json.loads(request.body or b"{}")
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _nombre_equipo(request) -> str:
+    ua = request.META.get("HTTP_USER_AGENT", "")
+    for clave, nombre in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "Mac"), ("Windows", "Windows")):
+        if clave in ua:
+            return nombre
+    return "Este equipo"
+
+
+@login_required
+@require_POST
+def huella_registro_opciones_view(request):
+    # Como en los bancos: para activar la huella se confirma con el PIN actual
+    if not request.user.check_password(_json_body(request).get("pin", "")):
+        return JsonResponse({"error": "PIN incorrecto."}, status=400)
+    u = request.user
+    return JsonResponse({
+        "challenge": huella.nuevo_desafio(request, huella.SESION_REGISTRO),
+        "rp": {"id": huella.rp_id(request), "name": settings.APP_NAME},
+        "user": {"id": huella.b64u(str(u.pk).encode()), "name": u.email or u.username,
+                 "displayName": u.get_full_name() or u.username},
+        "pubKeyCredParams": [{"type": "public-key", "alg": huella.ALG_ES256}, {"type": "public-key", "alg": huella.ALG_RS256}],
+        "authenticatorSelection": {"authenticatorAttachment": "platform", "residentKey": "required", "userVerification": "required"},
+        "excludeCredentials": [{"type": "public-key", "id": k} for k in u.llaves_acceso.values_list("credential_id", flat=True)],
+        "attestation": "none",
+        "timeout": 60000,
+    })
+
+
+@login_required
+@require_POST
+def huella_registro_view(request):
+    try:
+        datos = huella.verificar_registro(request, _json_body(request))
+    except huella.HuellaError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    if LlaveAcceso.objects.filter(credential_id=datos["credential_id"]).exists():
+        return JsonResponse({"error": "Este equipo ya estaba activado."}, status=400)
+    llave = LlaveAcceso.objects.create(user=request.user, nombre=_nombre_equipo(request), **datos)
+    registrar_auditoria(actor_tipo="usuario", accion="huella_activada", entidad="usuario", entidad_id=None, detalle={})
+    return JsonResponse({"ok": True, "id": llave.pk, "nombre": llave.nombre})
+
+
+@require_POST
+def huella_opciones_view(request):
+    return JsonResponse({"challenge": huella.nuevo_desafio(request, huella.SESION_INGRESO), "rpId": huella.rp_id(request),
+                         "userVerification": "required", "allowCredentials": [], "timeout": 60000})
+
+
+@require_POST
+def huella_entrar_view(request):
+    datos = _json_body(request)
+    llave = LlaveAcceso.objects.select_related("user").filter(credential_id=str(datos.get("id", ""))).first()
+    if llave is None or not llave.user.is_active:
+        request.session.pop(huella.SESION_INGRESO, None)
+        return JsonResponse({"error": "Este equipo ya no está activado. Entra con tu PIN.", "olvidar": True}, status=400)
+    try:
+        llave.sign_count = huella.verificar_ingreso(request, datos, bytes(llave.public_key), llave.sign_count)
+    except huella.HuellaError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    llave.ultimo_uso = timezone.now()
+    llave.save(update_fields=["sign_count", "ultimo_uso"])
+    login(request, llave.user, backend="django.contrib.auth.backends.ModelBackend")
+    return JsonResponse({"ok": True, "next": _siguiente(request)})
+
+
+@login_required
+@require_POST
+def huella_borrar_view(request, pk: int):
+    get_object_or_404(LlaveAcceso, pk=pk, user=request.user).delete()
+    messages.success(request, "Desactivaste la huella / Face ID en ese equipo.")
+    return redirect("cuentas:alta_receptor")
