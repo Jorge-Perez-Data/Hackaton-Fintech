@@ -2,65 +2,49 @@
 {% load clp %}
 {% block title %}Retirar — {{ APP_NAME }}{% endblock %}
 {% block content %}
-<div class="space-y-4">
-  <div>
-    <h1 class="text-base font-semibold text-[#0F172A]">Retirar a mi cuenta</h1>
-    <p class="text-xs text-[#64748B]">Payku deposita lo que cobraste directo en tu cuenta. Sin planillas ni "pásame tus datos".</p>
+<section class="m-card">
+  <div class="m-hero">
+    <div class="m-label-sm">Disponible para retirar</div>
+    <div class="m-amount" style="margin-top:10px">{{ saldo.por_retirar_clp|clp }} <span class="cur">CLP</span></div>
+    <div class="m-concept" style="font-size:14px">{{ saldo.cobros_por_retirar }} cobro{{ saldo.cobros_por_retirar|pluralize }} pagado{{ saldo.cobros_por_retirar|pluralize }}</div>
   </div>
-
-  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 shadow-sm">
-    <div class="text-xs text-[#64748B]">Disponible para retirar</div>
-    <div class="text-3xl font-bold tabular-nums text-[#047857]">{{ saldo.por_retirar_clp|clp }}</div>
-    <div class="text-xs text-[#64748B]">{{ saldo.cobros_por_retirar }} cobro{{ saldo.cobros_por_retirar|pluralize }} pagado{{ saldo.cobros_por_retirar|pluralize }}</div>
-    <div class="grid grid-cols-2 gap-2 mt-3 text-xs">
-      <div class="rounded-xl bg-[#F8FAFC] p-2.5"><div class="text-[#64748B]">En proceso</div><div class="font-semibold tabular-nums">{{ saldo.en_proceso_clp|clp }}</div></div>
-      <div class="rounded-xl bg-[#F8FAFC] p-2.5"><div class="text-[#64748B]">Ya retirado</div><div class="font-semibold tabular-nums">{{ saldo.retirado_clp|clp }}</div></div>
-    </div>
+  <div class="m-table">
+    <div class="m-row"><span>En proceso</span><span>{{ saldo.en_proceso_clp|clp }}</span></div>
+    <div class="m-row"><span>Ya retirado</span><span>{{ saldo.retirado_clp|clp }}</span></div>
     {% if cuenta %}
-    <form method="post" class="mt-4">
-      {% csrf_token %}
-      <button type="submit" {% if saldo.por_retirar_clp <= 0 %}disabled{% endif %}
-        class="w-full rounded-xl py-3 text-sm font-semibold text-white bg-[#047857] disabled:bg-[#CBD5E1]">
-        Retirar {{ saldo.por_retirar_clp|clp }}
-      </button>
-    </form>
+      <div class="m-row"><span>Depositamos en</span><span>{{ cuenta }}</span></div>
+      <div class="m-row"><span>Tipo</span><span>{{ receptor.get_tipo_cuenta_display }}</span></div>
     {% endif %}
-  </section>
+  </div>
+</section>
 
-  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex items-center justify-between text-sm">
-    {% if cuenta %}
-      <div>
-        <div class="text-xs text-[#64748B]">Depositamos en</div>
-        <div class="font-semibold">{{ cuenta }}</div>
-        <div class="text-xs text-[#64748B]">{{ receptor.get_tipo_cuenta_display }}</div>
-      </div>
-      <a href="{% url 'cuentas:alta_receptor' %}" class="text-xs font-medium text-[#1D4ED8]">Cambiar</a>
-    {% else %}
-      <div class="text-xs text-[#64748B]">Aún no registras dónde recibir tu plata.</div>
-      <a href="{% url 'cuentas:alta_receptor' %}" class="text-xs font-semibold text-[#1D4ED8]">Registrar cuenta</a>
-    {% endif %}
-  </section>
+{% if cuenta %}
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit" class="m-cta inline" {% if saldo.por_retirar_clp <= 0 %}disabled{% endif %}>Retirar {{ saldo.por_retirar_clp|clp }}</button>
+  </form>
+  <a href="{% url 'cuentas:alta_receptor' %}" class="m-btn link">Cambiar cuenta</a>
+{% else %}
+  <a href="{% url 'cuentas:alta_receptor' %}" class="m-cta inline">Registrar cuenta para recibir</a>
+{% endif %}
 
-  {% if payouts %}
-  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-1">
-    <h2 class="text-xs font-semibold text-[#0F172A] mb-1">Mis retiros</h2>
+{% if payouts %}
+<section class="m-card">
+  <div class="m-section-title">Mis retiros</div>
+  <div class="m-list">
     {% for p in payouts %}
-    <div class="flex items-center justify-between text-xs py-1.5 border-b border-[#F1F5F9]">
-      <div>
-        <div class="font-semibold tabular-nums">{{ p.monto_clp|clp }}</div>
-        <div class="text-[#64748B]">{{ p.cuenta_enmascarada }} · {{ p.created_at|date:"d/m H:i" }}</div>
+      <div class="m-li">
+        <div style="min-width:0"><div class="t">{{ p.monto_clp|clp }}</div><div class="s">{{ p.cuenta_enmascarada }} · {{ p.created_at|date:"d/m H:i" }}</div></div>
+        <div class="v">
+          <span class="m-pill {% if p.estado == 'success' %}ok{% elif p.estado == 'banking_error' or p.estado == 'fraud_prevention' %}bad{% else %}wait{% endif %}">{{ p.get_estado_display }}</span>
+          {% if p.estado == 'pending' or p.estado == 'processing' %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="verificar"><input type="hidden" name="payout_id" value="{{ p.id }}">
+              <button class="m-btn link" style="min-height:40px;font-size:13px;padding:0">Actualizar</button></form>
+          {% endif %}
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="px-2 py-0.5 rounded-full font-medium
-          {% if p.estado == 'success' %}bg-[#ECFDF5] text-[#047857]{% elif p.estado == 'banking_error' or p.estado == 'fraud_prevention' %}bg-[#FEF2F2] text-[#B91C1C]{% else %}bg-[#FFFBEB] text-[#B45309]{% endif %}">{{ p.get_estado_display }}</span>
-        {% if p.estado == 'pending' or p.estado == 'processing' %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="verificar"><input type="hidden" name="payout_id" value="{{ p.id }}">
-          <button class="text-[#1D4ED8] font-medium">Actualizar</button></form>
-        {% endif %}
-      </div>
-    </div>
     {% endfor %}
-  </section>
-  {% endif %}
-</div>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,8 @@
+{% comment %}Insignia de estado de un cobro o parte. Uso: include con estado=...{% endcomment %}
+{% if estado == "pagada" %}<span class="badge badge-trust">Pagado</span>
+{% elif estado == "pendiente" or estado == "iniciada" or estado == "parcial" %}<span class="badge badge-pending">{% if estado == "parcial" %}Pago parcial{% else %}Pendiente{% endif %}</span>
+{% elif estado == "vencida" %}<span class="badge badge-muted">Vencido</span>
+{% elif estado == "cancelada" %}<span class="badge badge-muted">Cancelado</span>
+{% elif estado == "rechazada" %}<span class="badge badge-danger">Rechazado</span>
+{% elif estado == "reembolsada" %}<span class="badge badge-muted">Reembolsado</span>
+{% endif %}

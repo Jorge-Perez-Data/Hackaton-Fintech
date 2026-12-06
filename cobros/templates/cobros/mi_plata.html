@@ -2,63 +2,34 @@
 {% load clp %}
 {% block title %}Mi plata — {{ APP_NAME }}{% endblock %}
 {% block content %}
-<div class="space-y-4">
-  <div>
-    <h1 class="text-base font-semibold text-[#0F172A]">Mi plata (BI propio)</h1>
-    <p class="text-xs text-[#64748B]">Datos de tus cobros conciliados, sin leer cartolas bancarias.</p>
+<section class="m-card">
+  <div class="m-hero">
+    <div class="m-label-sm">Neto acreditado</div>
+    <div class="m-amount" style="margin-top:10px">{{ neto_vendedor|clp }} <span class="cur">CLP</span></div>
+    <div class="m-concept" style="font-size:14px">{{ cantidad_pagos }} pago{{ cantidad_pagos|pluralize }} confirmado{{ cantidad_pagos|pluralize }}</div>
   </div>
-
-  <div class="grid grid-cols-2 gap-2.5">
-    <div class="bg-white rounded-2xl border border-[#E5E7EB] p-3.5">
-      <div class="text-xs text-[#64748B]">Cobrado</div>
-      <div class="text-lg font-bold tabular-nums text-[#047857]">{{ total_bruto|clp }}</div>
-      <div class="text-xs text-[#64748B]">Ticket prom. {{ ticket_prom|clp }}</div>
-    </div>
-    <div class="bg-white rounded-2xl border border-[#E5E7EB] p-3.5">
-      <div class="text-xs text-[#64748B]">Por cobrar</div>
-      <div class="text-lg font-bold tabular-nums text-[#B45309]">{{ total_pendiente|clp }}</div>
-      <div class="text-xs text-[#64748B]">{{ cantidad_pagos }} pagos ok</div>
-    </div>
+  <div class="m-table">
+    <div class="m-row"><span>Cobrado</span><span>{{ total_bruto|clp }}</span></div>
+    <div class="m-row"><span>Comisión (1%)</span><span>-{{ comision_1pct|clp }}</span></div>
+    <div class="m-row"><span>Por cobrar</span><span>{{ total_pendiente|clp }}</span></div>
+    <div class="m-row"><span>Ticket promedio</span><span>{{ ticket_prom|clp }}</span></div>
+    {% if saldo_supabase %}
+      <div class="m-row"><span>Por retirar</span><span>{{ saldo_supabase.por_retirar|clp }}</span></div>
+      <div class="m-row"><span>Retirado</span><span>{{ saldo_supabase.retirado|clp }}</span></div>
+    {% endif %}
   </div>
+</section>
 
-  <a href="{% url 'cobros:retirar' %}" class="flex items-center justify-between bg-[#1D4ED8] text-white rounded-2xl px-4 py-3 text-sm font-semibold shadow-sm">
-    <span>Retirar a mi cuenta</span><span aria-hidden="true">→</span>
-  </a>
+<a href="{% url 'cobros:retirar' %}" class="m-cta inline">Retirar a mi cuenta</a>
 
-  {% if saldo_supabase %}
-    <section class="bg-white rounded-2xl border border-[#DBEAFE] p-4 space-y-2 text-xs shadow-sm">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-[#0F172A]">Saldo en vivo (Supabase)</h2>
-        <span class="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-medium">saldo_receptor</span>
-      </div>
-      <div class="flex justify-between text-[#475569]"><span>Por retirar</span><span class="tabular-nums font-semibold text-[#047857]">{{ saldo_supabase.por_retirar|clp }}</span></div>
-      <div class="flex justify-between text-[#475569]"><span>Retirado (PayOut)</span><span class="tabular-nums font-medium">{{ saldo_supabase.retirado|clp }}</span></div>
-    </section>
-  {% endif %}
-
-  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2 text-xs shadow-sm">
-    <div class="flex items-center justify-between">
-      <h2 class="font-semibold text-[#0F172A]">Comprobante de ingresos</h2>
-      <span class="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] font-medium">Verificado</span>
-    </div>
-    <div class="flex justify-between text-[#475569]"><span>Total bruto</span><span class="tabular-nums font-medium">{{ total_bruto|clp }}</span></div>
-    <div class="flex justify-between text-[#475569]"><span>Comisión estimada (1%)</span><span class="tabular-nums">-{{ comision_1pct|clp }}</span></div>
-    <div class="flex justify-between pt-1.5 border-t border-[#E5E7EB] text-sm font-semibold text-[#0F172A]">
-      <span>Neto acreditado</span>
-      <span class="tabular-nums text-[#047857]">{{ neto_vendedor|clp }}</span>
-    </div>
-  </section>
-
-  <section class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-2 text-xs">
-    <h2 class="font-semibold text-[#0F172A]">Top conceptos cobrados</h2>
+<section class="m-card">
+  <div class="m-section-title">Top conceptos cobrados</div>
+  <div class="m-list">
     {% for concepto, total in top_conceptos %}
-      <div class="flex justify-between py-1 border-b border-[#F1F5F9]">
-        <span class="truncate">{{ concepto }}</span>
-        <span class="font-semibold tabular-nums">{{ total|clp }}</span>
-      </div>
+      <div class="m-li" style="min-height:52px"><div class="t">{{ concepto }}</div><div class="v">{{ total|clp }}</div></div>
     {% empty %}
-      <p class="text-[#64748B]">Aún no hay pagos conciliados.</p>
+      <div class="m-note" style="padding:20px">Aún no hay pagos confirmados.</div>
     {% endfor %}
-  </section>
-</div>
+  </div>
+</section>
 {% endblock %}

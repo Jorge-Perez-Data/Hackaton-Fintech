@@ -1,21 +1,46 @@
-{% extends "base.html" %}
+{% extends "pay/base_pay.html" %}
 {% load clp %}
 {% block title %}Resultado del pago — {{ APP_NAME }}{% endblock %}
-{% block content %}
-<div class="bg-white rounded-3xl border border-[#E5E7EB] p-6 text-center space-y-4 shadow-sm">
-  {% if parte and parte.estado == "pagada" %}
-    <div class="w-14 h-14 rounded-full bg-[#ECFDF5] text-[#059669] mx-auto flex items-center justify-center text-2xl font-bold">✓</div>
-    <h1 class="text-lg font-semibold text-[#0F172A]">Pago confirmado</h1>
-    <p class="text-xs text-[#475569]">Verificado contra Payku ({{ parte.medio_pago|default:"Payku" }}).</p>
-    <div class="text-2xl font-bold tabular-nums text-[#047857]">{{ parte.monto_clp|clp }}</div>
-  {% elif parte and parte.estado == "rechazada" %}
-    <div class="w-14 h-14 rounded-full bg-[#FEF2F2] text-[#B91C1C] mx-auto flex items-center justify-center text-2xl font-bold">✕</div>
-    <h1 class="text-lg font-semibold text-[#0F172A]">Pago rechazado</h1>
-    <p class="text-xs text-[#475569]">No se realizó ningún cargo y los ítems fueron liberados.</p>
-  {% else %}
-    <h1 class="text-lg font-semibold text-[#0F172A]">Verificando pago...</h1>
-    <p class="text-xs text-[#475569]">Esperando confirmación de Payku.</p>
-  {% endif %}
-  <a href="{% url 'cobros:lista' %}" class="inline-block w-full py-3 rounded-2xl bg-[#0F172A] text-white text-xs font-semibold">Volver a {{ APP_NAME }}</a>
-</div>
+
+{% block pay_content %}
+{% if parte %}{% with s=parte.solicitud %}
+<section class="m-card">
+  <div class="m-hero">
+    {% include "pay/components/perfil.html" with receptor=s.receptor %}
+    <div class="m-amount" {% if parte.estado != "pagada" %}style="color:#9CA3AF"{% endif %}>{{ parte.monto_clp|clp }} <span class="cur">CLP</span></div>
+    <div class="m-concept">{{ s.concepto }}</div>
+    {% if parte.estado == "pagada" %}
+      <div class="m-state ok">✓ Pago confirmado por Payku</div>
+    {% elif parte.estado == "rechazada" or parte.estado == "vencida" %}
+      <div class="m-state bad">✕ El pago no se completó · sin cargos</div>
+    {% else %}
+      <div class="m-state wait"><span class="spin" aria-hidden="true">◌</span> Confirmando con Payku…</div>
+    {% endif %}
+  </div>
+
+  <div class="m-table">
+    <div class="m-row"><span>Destinatario</span><span>@{{ s.receptor.alias }}</span></div>
+    {% if parte.estado == "pagada" %}
+      <div class="m-row"><span>Medio de pago</span><span>{{ parte.medio_pago|default:"Payku" }}</span></div>
+      <div class="m-row"><span>Fecha</span><span>{{ parte.paid_at|default:parte.created_at|date:"d/m/Y H:i" }}</span></div>
+    {% endif %}
+    <div class="m-row"><span>Código</span><span>{{ s.codigo }}-{{ parte.id }}</span></div>
+    <div class="m-row total"><span>Total</span><span>{{ parte.monto_clp|clp }} CLP</span></div>
+  </div>
+</section>
+
+{% if parte.estado == "pagada" %}
+  <div class="m-cta-bar"><div><button type="button" class="m-cta ghost" onclick="window.print()">Guardar comprobante</button></div></div>
+{% elif parte.estado == "rechazada" or parte.estado == "vencida" %}
+  <div class="m-cta-bar"><div><a href="{% url 'publico:pagar_token' s.token_publico %}" class="m-cta">Reintentar</a></div></div>
+{% else %}
+  <p class="m-note">No cierres esta página. Se actualiza sola en unos segundos.</p>
+  <script>setTimeout(function () { window.location.reload(); }, 4000);</script>
+{% endif %}
+{% endwith %}{% else %}
+<section class="m-card"><div class="m-hero">
+  <div class="m-concept">No encontramos este pago.</div>
+  <p class="m-note" style="margin-top:8px">Vuelve a abrir el link o QR que te compartieron.</p>
+</div></section>
+{% endif %}
 {% endblock %}

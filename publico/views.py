@@ -27,6 +27,7 @@ def pagar_por_token_view(request, token_publico: str):
         email = request.POST.get("pagador_email", settings.DEFAULT_PAGADOR_EMAIL).strip() or settings.DEFAULT_PAGADOR_EMAIL
         item_ids = [int(x) for x in request.POST.getlist("item_ids") if x.isdigit()]
         incluir_propina = request.POST.get("incluir_propina_10") == "on"
+        parte_id = request.POST.get("parte_id", "")
         try:
             parte = iniciar_pago_publico(
                 solicitud=cobro,
@@ -34,12 +35,14 @@ def pagar_por_token_view(request, token_publico: str):
                 pagador_email=email,
                 item_ids=item_ids,
                 incluir_propina_10=incluir_propina,
+                parte_id=int(parte_id) if parte_id.isdigit() else None,
             )
             return redirect(parte.payment_url)
         except DomainError as exc:
             messages.error(request, str(exc))
 
-    return render(request, "publico/pagar.html", {"cobro": cobro, "hide_nav": True})
+    sel = request.GET.get("parte", "")
+    return render(request, "publico/pagar.html", {"cobro": cobro, "hide_nav": True, "parte_sel": int(sel) if sel.isdigit() else None})
 
 
 def qr_fijo_receptor_view(request, alias: str):

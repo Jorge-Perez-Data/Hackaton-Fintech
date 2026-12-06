@@ -1,0 +1,7 @@
+<header class="flex items-center justify-between">
+  <span class="flex items-center gap-2">
+    <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold" style="background:var(--pay-surface);border:1px solid var(--pay-border)">{{ APP_INITIALS }}</span>
+    <span class="t-body font-semibold">{{ APP_NAME }}</span>
+  </span>
+  {% if IS_SANDBOX %}<span class="badge badge-sandbox"><span class="dot"></span>Sandbox</span>{% endif %}
+</header>

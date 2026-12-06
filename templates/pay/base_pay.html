@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% comment %}
+  Layout móvil de las páginas públicas (sin login ni navegación).
+  Estructura: chip Sandbox → tarjeta única → CTA fijo al pie (block cta).
+{% endcomment %}
+{% block theme_color %}#F7F8FA{% endblock %}
+{% block body_class %}theme-pay{% endblock %}
+{% block shell %}
+<main class="m-shell">
+  {% if IS_SANDBOX %}<div class="m-top"><span class="chip-sandbox">Sandbox</span></div>{% endif %}
+  {% if messages %}
+    {% for message in messages %}<div class="alert {% if message.tags == 'error' %}alert-error{% endif %}" role="alert">{{ message }}</div>{% endfor %}
+  {% endif %}
+  {% block pay_content %}{% endblock %}
+  <p class="m-note">Pago procesado por Payku. {{ APP_NAME }} no ve los datos de tu tarjeta ni de tu banco.</p>
+</main>
+{% block cta %}{% endblock %}
+{% endblock %}

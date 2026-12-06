@@ -172,6 +172,7 @@ def sync_solicitud_cobro(
             "origen": map_solicitud_origen(solicitud, origen),
             "vence_en": solicitud.vence_en.isoformat() if solicitud.vence_en else None,
             "clave_idempotencia": clave_idem,
+            "propina_modo": getattr(solicitud, "propina_modo", "ninguna") or "ninguna",
         }
         rows = sb.upsert("solicitud_cobro", payload, on_conflict="clave_idempotencia")
         sb_sol_id = rows[0]["id"] if rows else None
@@ -199,6 +200,38 @@ def sync_solicitud_cobro(
         return sb_sol_id
     except Exception as exc:
         logger.warning("Supabase sync_solicitud_cobro falló para %s: %s", solicitud.codigo, exc)
+        if raise_errors:
+            raise
+        return None
+
+
+def sync_contacto(contacto, *, client: SupabaseRestClient | None = None, raise_errors: bool = False) -> int | None:
+    sb = _client_or_none(client)
+    if sb is None:
+        return None
+    try:
+        sb_receptor_id = sync_receptor(contacto.receptor, client=sb, raise_errors=raise_errors)
+        if not sb_receptor_id:
+            return None
+        vinculado = None
+        if contacto.receptor_vinculado_id:
+            vinculado = sync_receptor(contacto.receptor_vinculado, client=sb, raise_errors=raise_errors)
+        payload = {
+            "receptor_id": sb_receptor_id,
+            "nombre": contacto.nombre,
+            "telefono": contacto.telefono or None,
+            "email": contacto.email or None,
+            "receptor_vinculado_id": vinculado,
+            "favorito": contacto.favorito,
+        }
+        if contacto.telefono:
+            rows = sb.upsert("contacto", payload, on_conflict="receptor_id,telefono")
+        else:
+            existing = sb.select("contacto", {"select": "id", "receptor_id": f"eq.{sb_receptor_id}", "email": f"eq.{contacto.email}"})
+            rows = sb.update("contacto", {"id": f"eq.{existing[0]['id']}"}, payload) if existing else sb.insert("contacto", payload)
+        return rows[0]["id"] if rows else None
+    except Exception as exc:
+        logger.warning("Supabase sync_contacto falló para contacto #%s: %s", contacto.id, exc)
         if raise_errors:
             raise
         return None
@@ -238,6 +271,8 @@ def sync_parte(
             "medio_pago": (parte.medio_pago or "").strip() or None,
             "pagado_en": parte.paid_at.isoformat() if parte.paid_at else None,
         }
+        if parte.contacto_id:
+            payload["contacto_id"] = sync_contacto(parte.contacto, client=sb, raise_errors=raise_errors)
         rows = sb.upsert("parte", payload, on_conflict="token_publico")
         return rows[0]["id"] if rows else None
     except Exception as exc:
@@ -245,6 +280,21 @@ def sync_parte(
         if raise_errors:
             raise
         return None
+
+
+def _boleta_lectura_payload(boleta) -> dict:
+    """Columnas de supabase/004_boleta_por_consumo.sql (solo si hay lectura guardada)."""
+    if boleta is None:
+        return {}
+    return {
+        "comercio": boleta.comercio or None,
+        "fecha_emision": boleta.fecha_emision.isoformat() if boleta.fecha_emision else None,
+        "tipo_documento": boleta.tipo_documento,
+        "proveedor_ia": boleta.proveedor_ia or None,
+        "modelo_ia": boleta.modelo_ia or None,
+        "latencia_ms": boleta.latencia_ms,
+        "advertencias": boleta.advertencias or [],
+    }
 
 
 def sync_boleta_e_items(
@@ -279,16 +329,17 @@ def sync_boleta_e_items(
                     "propina": int(solicitud.propina_clp or 0),
                     "validada": bool(meta.get("validada", True)),
                     "solicitud_id": sb_solicitud_id,
+                    **_boleta_lectura_payload(meta.get("boleta")),
                 },
             )
             sb_boleta_id = b_rows[0]["id"] if b_rows else None
 
-        existing_items = sb.select("item", {"select": "id,descripcion,monto", "solicitud_id": f"eq.{sb_solicitud_id}"})
-        by_key = {(it["descripcion"], int(it["monto"])): it["id"] for it in existing_items}
+        # Se emparejan por orden: una boleta puede repetir el mismo producto y precio
+        existing_items = sb.select("item", {"select": "id", "solicitud_id": f"eq.{sb_solicitud_id}", "order": "id.asc"})
+        existing_ids = [row["id"] for row in existing_items]
 
-        for it in solicitud.items.all():
-            key = (it.descripcion, int(it.monto_clp))
-            sb_item_id = by_key.get(key)
+        for pos, it in enumerate(solicitud.items.all()):
+            sb_item_id = existing_ids[pos] if pos < len(existing_ids) else None
             if not sb_item_id:
                 inserted = sb.insert(
                     "item",
@@ -296,27 +347,26 @@ def sync_boleta_e_items(
                         "boleta_id": sb_boleta_id,
                         "solicitud_id": sb_solicitud_id,
                         "descripcion": it.descripcion,
-                        "cantidad": 1,
-                        "precio_unitario": max(0, int(it.monto_clp)),
+                        "cantidad": max(1, int(it.cantidad or 1)),
+                        "precio_unitario": max(0, int(it.precio_unitario_clp if it.precio_unitario_clp is not None else it.monto_clp)),
                         "monto": max(0, int(it.monto_clp)),
                     },
                 )
                 sb_item_id = inserted[0]["id"] if inserted else None
-                if sb_item_id:
-                    by_key[key] = sb_item_id
+            if not sb_item_id:
+                continue
 
-            if sb_item_id and it.parte_id:
-                sb_parte_id = (parte_id_map or {}).get(it.parte_id)
+            asignaciones = [(a.parte, a.monto_asignado_clp) for a in it.asignaciones.select_related("parte")]
+            if not asignaciones and it.parte_id:
+                asignaciones = [(it.parte, it.monto_clp)]
+            for parte, monto in asignaciones:
+                sb_parte_id = (parte_id_map or {}).get(parte.id)
                 if not sb_parte_id:
-                    sb_parte_id = sync_parte(it.parte, sb_solicitud_id=sb_solicitud_id, client=sb, raise_errors=raise_errors)
+                    sb_parte_id = sync_parte(parte, sb_solicitud_id=sb_solicitud_id, client=sb, raise_errors=raise_errors)
                 if sb_parte_id:
                     sb.upsert(
                         "item_parte",
-                        {
-                            "item_id": sb_item_id,
-                            "parte_id": sb_parte_id,
-                            "monto_asignado": max(0, int(it.monto_clp)),
-                        },
+                        {"item_id": sb_item_id, "parte_id": sb_parte_id, "monto_asignado": max(0, int(monto))},
                         on_conflict="item_id,parte_id",
                     )
         return sb_boleta_id

@@ -1,57 +1,63 @@
+import json
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
 from boletas.parser import scan_receipt_image
-from cobros.services import DomainError, crear_solicitud_cobro
+from cobros.consumo import RepartoError, crear_cobro_por_consumo
 from cobros.views import _get_receptor
+
+SESSION_KEY = "boleta_lectura"
+MAX_FOTO_BYTES = 8 * 1024 * 1024
 
 
 @login_required
 def escanear_boleta_view(request):
     receptor = _get_receptor(request.user)
-    scanned = None
+    lectura = None
 
     if request.method == "POST":
         action = request.POST.get("action", "scan")
-        if action == "scan" and request.FILES.get("boleta"):
-            f = request.FILES["boleta"]
+
+        if action in ("scan", "demo"):
+            f = request.FILES.get("boleta")
             try:
-                scanned = scan_receipt_image(f.read(), f.content_type or "image/jpeg", f.name)
+                if action == "demo":
+                    lectura = scan_receipt_image(b"", "image/jpeg", "ejemplo.jpg", sin_red=True)
+                elif not f:
+                    messages.error(request, "Elige una foto de la boleta.")
+                elif f.size > MAX_FOTO_BYTES:
+                    messages.error(request, "La foto pesa más de 8 MB. Prueba con una más liviana.")
+                else:
+                    lectura = scan_receipt_image(f.read(), f.content_type or "image/jpeg", f.name)
             except Exception as exc:
-                messages.error(request, f"Error leyendo boleta: {exc}")
+                messages.error(request, f"No pudimos leer la boleta: {exc}")
+            if lectura:
+                # La imagen no se guarda: solo el resultado, para el paso final
+                request.session[SESSION_KEY] = lectura
+
         elif action == "emit":
-            descs = request.POST.getlist("item_desc")
-            montos = request.POST.getlist("item_monto")
-            items = [
-                {"descripcion": d.strip(), "monto_clp": int(m)}
-                for d, m in zip(descs, montos)
-                if d.strip() and str(m).isdigit() and int(m) > 0
-            ]
-            incluir_propina = request.POST.get("incluir_propina_10") == "on"
-            concepto = request.POST.get("concepto", "Boleta compartida").strip()
+            lectura = request.session.get(SESSION_KEY)
             try:
-                sol = crear_solicitud_cobro(
+                data = json.loads(request.POST.get("payload") or "{}")
+                sol = crear_cobro_por_consumo(
                     receptor=receptor,
-                    concepto=concepto,
-                    modo="receipt",
-                    categoria="restaurante",
-                    items=items,
-                    incluir_propina_10=incluir_propina,
-                    origen="boleta",
-                    boleta_meta={
-                        "referencia_imagen": f"boleta:{concepto[:40]}",
-                        "extraccion_json": {"concepto": concepto, "items": items},
-                        "suma_items": sum(i["monto_clp"] for i in items),
-                        "validada": True,
-                    },
+                    concepto=request.POST.get("concepto", ""),
+                    items_raw=data.get("items") or [],
+                    personas=data.get("personas") or [],
+                    asignaciones=data.get("asignaciones") or [],
+                    propina_clp=int(data.get("propina_clp") or 0),
+                    propina_modo=str(data.get("propina_modo") or "ninguna"),
+                    lectura=lectura,
                 )
+                request.session.pop(SESSION_KEY, None)
                 return redirect("cobros:detalle", solicitud_id=sol.id)
-            except (ValueError, DomainError) as exc:
+            except (ValueError, TypeError, RepartoError) as exc:
                 messages.error(request, str(exc))
 
     return render(
         request,
         "boletas/escanear.html",
-        {"receptor": receptor, "scanned": scanned, "active_tab": "boletas"},
+        {"receptor": receptor, "lectura": lectura, "active_tab": "boletas"},
     )

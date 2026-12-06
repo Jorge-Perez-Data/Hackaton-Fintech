@@ -1,8 +1,8 @@
-{% extends "base.html" %}
+{% extends "pay/base_pay.html" %}
 {% block title %}Cobro no disponible — {{ APP_NAME }}{% endblock %}
-{% block content %}
-<div class="bg-white rounded-2xl border border-[#E5E7EB] p-5 text-center space-y-2">
-  <h1 class="text-base font-semibold text-[#0F172A]">Cobro no disponible</h1>
-  <p class="text-xs text-[#64748B]">{{ error }}</p>
-</div>
+{% block pay_content %}
+<section class="m-card"><div class="m-hero">
+  <div class="m-alias">Cobro no disponible</div>
+  <p class="m-concept">{{ error }}</p>
+</div></section>
 {% endblock %}
