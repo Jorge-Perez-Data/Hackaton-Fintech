@@ -88,7 +88,7 @@ class ApiTests(TestCase):
         d = r.json()
         self.assertEqual(d["estado"], "propuesta")
         self.assertEqual(d["monto_total_clp"], 5500)  # Beto: 3000 + 2500
-        self.assertEqual(d["personas"], [{"nombre": "Beto", "monto_clp": 5500, "estado": "pendiente"}])
+        self.assertEqual(d["personas"], [{"nombre": "Beto", "monto_clp": 5500, "estado": "pendiente", "es_contacto": False}])
 
     def test_escanear_foto_mala_422(self):
         from boletas.parser import OCRError
@@ -122,3 +122,75 @@ class ApiTests(TestCase):
         web.post("/cuentas/llaves/", {"accion": "revocar", "id": k.pk})
         k.refresh_from_db()
         self.assertTrue(k.revocada)
+
+
+@override_settings(PAYKU_ALLOW_SANDBOX_SIMULATOR=True)
+class TokenChatTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="ana@x.cl", password="482916")
+        self.rec = Receptor.objects.create(user=self.user, alias="ana", verificado=True)
+        from cobros.api import token_chat
+        self.tok = token_chat(self.rec)
+        self.h = {"HTTP_AUTHORIZATION": f"Bearer {self.tok}"}
+
+    def test_token_chat_sirve_y_no_cancela(self):
+        c = Client()
+        self.assertEqual(c.get("/api/v1/yo/", **self.h).json()["alias"], "ana")
+        d = c.post("/api/v1/cobros/", json.dumps({"concepto": "Clase", "monto_clp": 8000}), content_type="application/json", **self.h).json()
+        self.assertEqual(d["estado"], "propuesta")
+        self.assertEqual(c.post(f"/api/v1/cobros/{d['id']}/cancelar/", "{}", content_type="application/json", **self.h).status_code, 403)
+
+    def test_token_chat_vence_y_no_se_puede_falsificar(self):
+        c = Client()
+        with mock.patch("cobros.api.TTL_CHAT_SEG", -1):
+            self.assertEqual(c.get("/api/v1/yo/", **self.h).status_code, 401)
+        self.assertEqual(c.get("/api/v1/yo/", HTTP_AUTHORIZATION="Bearer " + self.tok[:-3] + "abc").status_code, 401)
+
+    def test_foto_en_el_chat(self):
+        web = Client(); web.force_login(self.user)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        with mock.patch("asistente.views.scan_receipt_image", return_value=LECTURA):
+            r = web.post("/asistente/boleta/", {"boleta": SimpleUploadedFile("b.jpg", b"x", "image/jpeg")})
+        d = r.json()
+        self.assertEqual(len(d["items"]), 3)
+        self.assertIn("dividir_boleta", d["mensaje"])
+        self.assertIn('"indice":2', d["mensaje"])
+
+
+@override_settings(PAYKU_ALLOW_SANDBOX_SIMULATOR=True)
+class ContactosBaseTests(TestCase):
+    """El asistente toma a las personas desde los contactos del usuario."""
+
+    def setUp(self):
+        from cobros.models import Contacto
+        from cobros.api import token_chat
+        u = User.objects.create_user(username="ana@x.cl", password="482916")
+        self.rec = Receptor.objects.create(user=u, alias="ana", verificado=True)
+        self.beto = Contacto.objects.create(receptor=self.rec, nombre="Roberto Muñoz", telefono="+56911111111", email="beto@x.cl")
+        Contacto.objects.create(receptor=self.rec, nombre="Carolina Díaz", telefono="+56922222222")
+        Contacto.objects.create(receptor=self.rec, nombre="Carolina Soto", email="cs@x.cl")
+        self.h = {"HTTP_AUTHORIZATION": "Bearer " + token_chat(self.rec)}
+
+    def post(self, url, data):
+        return Client().post(url, json.dumps(data), content_type="application/json", **self.h)
+
+    def test_lista_sin_datos_personales(self):
+        d = Client().get("/api/v1/contactos/?q=caro", **self.h).json()["contactos"]
+        self.assertEqual([c["nombre"] for c in d], ["Carolina Díaz", "Carolina Soto"])
+        self.assertNotIn("+5691", json.dumps(d))
+
+    def test_cobro_dividido_usa_el_contacto(self):
+        d = self.post("/api/v1/cobros/", {"concepto": "Asado", "monto_clp": 20000, "personas": ["roberto", "Carolina Diaz"]}).json()
+        self.assertEqual([(p["nombre"], p["es_contacto"]) for p in d["personas"]], [("Roberto Muñoz", True), ("Carolina Díaz", True)])
+        parte = SolicitudCobro.objects.get(pk=d["id"]).partes.order_by("id").first()
+        self.assertEqual((parte.contacto_id, parte.pagador_email), (self.beto.id, "beto@x.cl"))
+
+    def test_nombre_ambiguo_pide_precisar(self):
+        r = self.post("/api/v1/cobros/", {"concepto": "Asado", "monto_clp": 20000, "personas": ["Roberto", "Carolina"]})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Carolina Díaz, Carolina Soto", r.json()["error"])
+
+    def test_boleta_dividida_enlaza_contactos(self):
+        d = self.post("/api/v1/cobros/dividir-boleta/", {
+            "items": LECTURA["items"], "personas": ["Yo", "Roberto", "Pedro"], "asignaciones": [[0], [1], [2]], "yo_index": 0}).json()
+        self.assertEqual([(p["nombre"], p["es_contacto"]) for p in d["personas"]], [("Roberto Muñoz", True), ("Pedro", False)])
