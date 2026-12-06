@@ -103,3 +103,11 @@ def make_qr_svg(url: str) -> str:
     qr = segno.make(url, error="m")
     qr.save(buf, kind="svg", xmldecl=False, scale=5, border=1, dark="#0F172A")
     return buf.getvalue().decode("utf-8")
+
+
+def whatsapp_link(texto: str, telefono: str = "") -> str:
+    """Link wa.me gratuito: abre WhatsApp con el mensaje escrito (no usa la API de Meta)."""
+    from urllib.parse import quote
+
+    digitos = re.sub(r"[^0-9]", "", telefono or "")
+    return f"https://wa.me/{digitos}?text={quote(texto)}"

@@ -10,8 +10,9 @@ def branding(request):
         "APP_SUBTITLE": settings.APP_SUBTITLE,
         "APP_SLUG": settings.APP_SLUG,
         "APP_DOMAIN": settings.APP_DOMAIN,
-        "DEMO_USER_EMAIL": settings.DEMO_USER_EMAIL,
-        "DEMO_USER_PASSWORD": settings.DEMO_USER_PASSWORD,
+        # Credenciales demo solo en desarrollo: nunca precargarlas en una URL pública
+        "DEMO_USER_EMAIL": settings.DEMO_USER_EMAIL if settings.DEBUG else "",
+        "DEMO_USER_PASSWORD": settings.DEMO_USER_PASSWORD if settings.DEBUG else "",
         # Indicador "Sandbox" visible mientras apuntemos al ambiente de pruebas de Payku
         "IS_SANDBOX": "des.payku.cl" in settings.PAYKU_BASE_URL or not settings.PAYKU_PUBLIC_TOKEN,
     }

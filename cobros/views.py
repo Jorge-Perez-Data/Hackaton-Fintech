@@ -1,4 +1,6 @@
 import json
+
+import httpx
 import re
 from collections import defaultdict
 from zoneinfo import ZoneInfo
@@ -13,9 +15,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
-from cobros.services import DomainError, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.services import DomainError, cancelar_solicitud, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
 from cobros.supabase_sync import get_saldo_receptor, registrar_auditoria, sync_solicitud_cobro
-from cobros.utils import make_qr_svg
+from cobros.utils import make_qr_svg, whatsapp_link
 
 
 SANTIAGO_TZ = ZoneInfo("America/Santiago")
@@ -76,6 +78,10 @@ def crear_cobro_view(request):
             monto = int(request.POST.get("monto_total_clp") or 0)
             cantidad = int(request.POST.get("cantidad_pagadores") or 1)
             minutos = int(request.POST.get("minutos_vencimiento") or 30)
+            ids = [int(x) for x in request.POST.getlist("contacto_ids") if x.isdigit()]
+            contactos = list(receptor.contactos.filter(id__in=ids)) if modo == "equal" and ids else None
+            if contactos and len(contactos) < 2:
+                raise DomainError("Para dividir elige al menos 2 personas.")
             sol = crear_solicitud_cobro(
                 receptor=receptor,
                 concepto=concepto,
@@ -84,6 +90,7 @@ def crear_cobro_view(request):
                 categoria=categoria,
                 cantidad_pagadores=cantidad,
                 minutos_vencimiento=minutos,
+                contactos=contactos,
             )
             return redirect("cobros:detalle", solicitud_id=sol.id)
         except (ValueError, DomainError) as exc:
@@ -92,7 +99,7 @@ def crear_cobro_view(request):
     return render(
         request,
         "cobros/crear.html",
-        {"receptor": receptor, "active_tab": "crear"},
+        {"receptor": receptor, "contactos": receptor.contactos.all(), "active_tab": "crear"},
     )
 
 
@@ -109,10 +116,28 @@ def detalle_cobro_view(request, solicitud_id: int):
         cobro.save(update_fields=["estado"])
 
     qr_svg = make_qr_svg(cobro.public_pay_url)
+    abierto = cobro.estado in ("pendiente", "parcial")
+    monto = lambda n: f"${n:,}".replace(",", ".")
+    links_personas = []
+    for p in cobro.partes.select_related("contacto"):
+        if cobro.modo == "single" or cobro.modo == "receipt":
+            break
+        link = f"{cobro.public_pay_url}/?parte={p.id}"
+        texto = f"Hola {p.pagador_alias}, tu parte de «{cobro.concepto}» es {monto(p.monto_clp)}. Paga aquí con {settings.APP_NAME}: {link}"
+        links_personas.append({
+            "parte": p,
+            "link": link,
+            "whatsapp": whatsapp_link(texto, p.contacto.telefono if p.contacto else "") if p.estado in ("pendiente", "rechazada") and abierto else "",
+        })
+    whatsapp_general = whatsapp_link(
+        f"Te comparto el cobro «{cobro.concepto}» por {monto(cobro.monto_total_clp)}. Paga aquí con {settings.APP_NAME}: {cobro.public_pay_url}/"
+    ) if abierto else ""
     return render(
         request,
         "cobros/detalle.html",
         {
+            "links_personas": links_personas,
+            "whatsapp_general": whatsapp_general,
             "receptor": receptor,
             "cobro": cobro,
             "qr_svg": qr_svg,
@@ -180,6 +205,53 @@ def verificar_cobro_manual_view(request, solicitud_id: int):
 
 
 @login_required
+@require_http_methods(["POST"])
+def cancelar_cobro_view(request, solicitud_id: int):
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(SolicitudCobro, pk=solicitud_id, receptor=receptor)
+    try:
+        cancelar_solicitud(receptor=receptor, solicitud=cobro)
+        messages.success(request, "Cobro cancelado. El link y el QR ya no aceptan pagos.")
+    except DomainError as exc:
+        messages.error(request, str(exc))
+    return redirect("cobros:detalle", solicitud_id=cobro.id)
+
+
+def _datos_payku_mi_plata(receptor) -> dict:
+    """Saldo de la wallet y comisiones reales desde la API de Payku (últimos 30 días)."""
+    from datetime import timedelta
+
+    from cobros.providers.base import PaymentProviderError
+    from cobros.providers.payku import PaykuAdapter
+
+    adapter = PaykuAdapter()
+    out: dict = {}
+    try:
+        out["wallet_clp"] = adapter.saldo_wallet()["disponible_clp"]
+    except (PaymentProviderError, httpx.HTTPError, ValueError) as exc:
+        out["error"] = str(exc)[:120]
+        return out
+    hoy = timezone.localdate()
+    try:
+        filas = adapter.conciliacion(hoy - timedelta(days=29), hoy)
+    except (PaymentProviderError, httpx.HTTPError, ValueError) as exc:
+        out["error"] = str(exc)[:120]
+        return out
+    mias = set(
+        Parte.objects.filter(solicitud__receptor=receptor, estado="pagada").exclude(provider_tx_id="")
+        .values_list("provider_tx_id", flat=True)
+    )
+    propias = [f for f in filas if f["payment_key"] in mias or f["transaction_id"] in mias]
+    out.update({
+        "conciliados": len(propias),
+        "comision_clp": sum(f["comision_clp"] for f in propias),
+        "deposito_clp": round(sum(f["deposito_clp"] for f in propias)),
+        "depositados": sum(1 for f in propias if f["fecha_deposito"]),
+    })
+    return out
+
+
+@login_required
 def mi_plata_view(request):
     receptor = _get_receptor(request.user)
     pagos = list(
@@ -201,6 +273,10 @@ def mi_plata_view(request):
         por_concepto[p.solicitud.concepto] += p.monto_clp
     top_conceptos = sorted(por_concepto.items(), key=lambda kv: kv[1], reverse=True)[:5]
     saldo_supabase = get_saldo_receptor(receptor)
+    payku = _datos_payku_mi_plata(receptor)
+    if payku.get("comision_clp") is not None:
+        comision = payku["comision_clp"]
+        neto = max(0, total_bruto - comision)
 
     return render(
         request,
@@ -211,7 +287,9 @@ def mi_plata_view(request):
             "total_pendiente": total_pendiente,
             "cantidad_pagos": cantidad,
             "ticket_prom": ticket_prom,
-            "comision_1pct": comision,
+            "comision_clp": comision,
+            "comision_real": payku.get("comision_clp") is not None,
+            "payku": payku,
             "neto_vendedor": neto,
             "top_conceptos": top_conceptos,
             "pagos": pagos[:15],
@@ -315,6 +393,12 @@ def retirar_view(request):
                 p = get_object_or_404(Payout, pk=request.POST.get("payout_id"), receptor=receptor)
                 po.verificar_payout(p)
             else:
+                # Mover plata exige el paso de revisión y que el monto no haya cambiado entre medio
+                saldo_actual = po.calcular_saldo(receptor)["por_retirar_clp"]
+                if request.POST.get("confirmado") != "1":
+                    raise DomainError("Revisa y confirma el retiro antes de enviarlo.")
+                if str(saldo_actual) != request.POST.get("monto_esperado", ""):
+                    raise DomainError("Tu saldo cambió mientras confirmabas. Revísalo de nuevo.")
                 p = po.retirar(receptor)
                 if p.estado == "success":
                     messages.success(request, f"Listo: depositamos ${p.monto_clp:,} en {p.cuenta_enmascarada}.".replace(",", "."))
@@ -334,6 +418,8 @@ def retirar_view(request):
             "saldo": po.calcular_saldo(receptor),
             "cuenta": po.describir_cuenta(receptor) if po.cuenta_lista(receptor) else None,
             "payouts": receptor.payouts.prefetch_related("partes")[:20],
+            "confirmar": request.GET.get("confirmar") == "1",
+            "partes_retiro": list(po.partes_por_retirar(receptor)[:50]) if request.GET.get("confirmar") == "1" else [],
             "active_tab": "plata",
         },
     )

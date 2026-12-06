@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Contactos — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head"><h1>Contactos</h1><p>Las personas con las que divides cuentas.</p></div>
+
+<details class="m-card m-add" {% if not contactos and not query %}open{% endif %}>
+  <summary><span class="plus">+</span> Agregar contacto</summary>
+  <form method="post" class="m-form" style="padding-top:4px">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add" />
+    <div><label class="m-label" for="c-nombre">Nombre</label><input id="c-nombre" name="nombre" required maxlength="120" autocomplete="off" placeholder="Ana Pérez" class="m-input" /></div>
+    <div><label class="m-label" for="c-tel">Teléfono</label><input id="c-tel" name="telefono" type="tel" inputmode="tel" placeholder="+56 9 1234 5678" class="m-input" /></div>
+    <div><label class="m-label" for="c-mail">Correo <span style="color:#9CA3AF">(si no tiene teléfono)</span></label><input id="c-mail" name="email" type="email" inputmode="email" autocapitalize="none" placeholder="ana@correo.cl" class="m-input" /></div>
+    <label class="m-check-row"><input type="checkbox" name="favorito" /> Favorito</label>
+    <button type="submit" class="m-cta inline">Guardar contacto</button>
+  </form>
+</details>
+
+{% if contactos or query %}
+<form method="get" class="m-search-1" role="search">
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+  <input type="search" name="q" value="{{ query }}" placeholder="Buscar contacto" enterkeyhint="search" class="m-input" aria-label="Buscar contacto" />
+</form>
+{% endif %}
+
+<section class="m-card m-list">
+  {% for c in contactos %}
+    <div class="m-contact">
+      <a href="{% url 'cobros:contacto_editar' c.id %}" class="m-contact-main">
+        <span class="m-mini-avatar">{{ c.nombre|first|upper }}</span>
+        <span style="min-width:0">
+          <span class="t">{{ c.nombre }}{% if c.receptor_vinculado %} <span class="m-pill ok" style="margin:0 0 0 4px">usa {{ APP_NAME }}</span>{% endif %}</span>
+          <span class="s">{{ c.telefono|default:c.email }}</span>
+        </span>
+      </a>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="fav" /><input type="hidden" name="contacto_id" value="{{ c.id }}" />
+        <button type="submit" class="m-star{% if c.favorito %} on{% endif %}" aria-label="{% if c.favorito %}Quitar de favoritos{% else %}Marcar favorito{% endif %}" aria-pressed="{{ c.favorito|yesno:'true,false' }}">★</button>
+      </form>
+    </div>
+  {% empty %}
+    <div class="m-note" style="padding:24px 16px">{% if query %}Nadie coincide con «{{ query }}».{% else %}Aún no tienes contactos. Agrega a quienes suelen dividir contigo.{% endif %}</div>
+  {% endfor %}
+</section>
+{% endblock %}

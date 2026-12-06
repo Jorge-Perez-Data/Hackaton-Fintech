@@ -10,7 +10,7 @@
   </div>
   <div class="m-table">
     <div class="m-row"><span>Cobrado</span><span>{{ total_bruto|clp }}</span></div>
-    <div class="m-row"><span>Comisión (1%)</span><span>-{{ comision_1pct|clp }}</span></div>
+    <div class="m-row"><span>Comisión Payku{% if not comision_real %} (estimada 1%){% endif %}</span><span>-{{ comision_clp|clp }}</span></div>
     <div class="m-row"><span>Por cobrar</span><span>{{ total_pendiente|clp }}</span></div>
     <div class="m-row"><span>Ticket promedio</span><span>{{ ticket_prom|clp }}</span></div>
     {% if saldo_supabase %}
@@ -18,6 +18,21 @@
       <div class="m-row"><span>Retirado</span><span>{{ saldo_supabase.retirado|clp }}</span></div>
     {% endif %}
   </div>
+</section>
+
+<section class="m-card">
+  <div class="m-section-title">Según Payku · últimos 30 días</div>
+  {% if payku.error %}
+    <p class="m-note" style="padding:14px">No pudimos consultar Payku ahora: {{ payku.error }}</p>
+  {% else %}
+  <div class="m-table" style="border-top:0">
+    <div class="m-row"><span>Saldo wallet</span><span>{{ payku.wallet_clp|clp }}</span></div>
+    <div class="m-row"><span>Pagos conciliados</span><span>{{ payku.conciliados }}</span></div>
+    <div class="m-row"><span>A depositar</span><span>{{ payku.deposito_clp|clp }}</span></div>
+    <div class="m-row"><span>Ya depositados</span><span>{{ payku.depositados }} de {{ payku.conciliados }}</span></div>
+  </div>
+  <p class="m-note" style="padding:10px 14px;text-align:left">El saldo es el de la cuenta Payku del comercio (sandbox), compartida por todos los receptores.</p>
+  {% endif %}
 </section>
 
 <a href="{% url 'cobros:retirar' %}" class="m-cta inline">Retirar a mi cuenta</a>

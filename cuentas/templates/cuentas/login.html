@@ -1,72 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Iniciar sesión — {{ APP_NAME }}{% endblock %}
 {% block content %}
-<div class="space-y-4 pt-2">
-  <div class="text-center space-y-1.5">
-    <div class="w-12 h-12 rounded-2xl app-logo font-bold text-lg flex items-center justify-center mx-auto shadow-sm">{{ APP_INITIALS }}</div>
-    <h1 class="text-lg font-semibold text-[#0F172A]">Inicia sesión en {{ APP_NAME }}</h1>
-    <p class="text-xs text-[#64748B]">Cobra y paga desde tu celular, sin dictar datos bancarios.</p>
-  </div>
-
-  <form method="post" class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3.5 shadow-sm">
-    {% csrf_token %}
-    <div class="space-y-1.5">
-      <label for="identifier" class="block text-xs font-medium text-[#334155]">Correo, RUT o teléfono</label>
-      <input id="identifier" name="identifier" type="text" required autocomplete="username"
-             value="{{ DEMO_USER_EMAIL }}"
-             placeholder="nombre@correo.cl, 18.456.789-K o +56 9..."
-             class="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] focus:outline-none focus:border-[#1D4ED8]" />
-      <div class="flex gap-1.5 text-xs pt-0.5">
-        <button type="button" onclick="document.getElementById('identifier').value='{{ DEMO_USER_EMAIL }}'" class="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569]">Correo</button>
-        <button type="button" onclick="document.getElementById('identifier').value='18.456.789-K'" class="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569]">RUT</button>
-        <button type="button" onclick="document.getElementById('identifier').value='+56 9 8765 4321'" class="px-2 py-0.5 rounded-md bg-[#F1F5F9] text-[#475569]">Teléfono</button>
-      </div>
-    </div>
-
-    <div class="space-y-1.5">
-      <div class="flex items-center justify-between">
-        <label for="password" class="text-xs font-medium text-[#334155]">Contraseña</label>
-        <button type="button" onclick="const i=document.getElementById('password'); i.type=i.type==='password'?'text':'password'; this.textContent=i.type==='password'?'Mostrar':'Ocultar';" class="text-xs font-medium text-[#1D4ED8]">Mostrar</button>
-      </div>
-      <input id="password" name="password" type="password" required autocomplete="current-password"
-             value="{{ DEMO_USER_PASSWORD }}"
-             placeholder="Ingresa tu contraseña"
-             class="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] focus:outline-none focus:border-[#1D4ED8]" />
-    </div>
-
-    <button type="submit" class="w-full py-3 rounded-xl bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm hover:bg-[#1E40AF] transition">
-      Iniciar sesión
-    </button>
-  </form>
-
-  <div class="flex items-center gap-3 px-1">
-    <div class="h-px flex-1 bg-[#E2E8F0]"></div>
-    <span class="text-xs text-[#64748B]">o continúa con</span>
-    <div class="h-px flex-1 bg-[#E2E8F0]"></div>
-  </div>
-
-  <div class="space-y-2.5">
-    <a href="{% url 'cuentas:sso_login' 'google' %}" class="w-full py-3 px-4 rounded-xl bg-white border border-[#CBD5E1] text-[#0F172A] text-sm font-medium flex items-center justify-center gap-2.5 shadow-sm hover:bg-[#F8FAFC] transition">
-      <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.65Z"/>
-        <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24Z"/>
-        <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1Z"/>
-        <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95Z"/>
-      </svg>
-      <span>Continuar con Google</span>
-    </a>
-
-    <a href="{% url 'cuentas:sso_login' 'apple' %}" class="w-full py-3 px-4 rounded-xl bg-[#0F172A] text-white text-sm font-medium flex items-center justify-center gap-2.5 shadow-sm hover:bg-[#1E293B] transition">
-      <svg class="w-5 h-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43Zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45Z"/>
-      </svg>
-      <span>Continuar con Apple</span>
-    </a>
-  </div>
-
-  <div class="text-center space-y-1 text-xs text-[#64748B]">
-    <p>¿No tienes cuenta? <a href="{% url 'cuentas:registro' %}" class="text-[#1D4ED8] font-medium">Crear cuenta</a></p>
-    <p>Quien paga no necesita cuenta: solo escanea el QR.</p>
-  </div>
+<div class="m-auth-hero">
+  <div class="m-avatar app-logo" style="margin-bottom:14px">{{ APP_INITIALS }}</div>
+  <h1>Entra a {{ APP_NAME }}</h1>
+  <p>Cobra y paga desde tu celular, sin dictar datos bancarios.</p>
 </div>
+
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <div>
+    <label class="m-label" for="identifier">Correo o RUT</label>
+    <input id="identifier" name="identifier" type="text" required autocomplete="username" autocapitalize="none"
+           value="{{ DEMO_USER_EMAIL }}" placeholder="nombre@correo.cl o 12.345.678-9" class="m-input" />
+  </div>
+  <div>
+    <label class="m-label" for="password">Contraseña</label>
+    <div class="m-pass">
+      <input id="password" name="password" type="password" required autocomplete="current-password"
+             value="{{ DEMO_USER_PASSWORD }}" placeholder="Tu contraseña" class="m-input" />
+      <button type="button" aria-label="Mostrar contraseña"
+        onclick="const i=document.getElementById('password'); i.type=i.type==='password'?'text':'password'; this.textContent=i.type==='password'?'Ver':'Ocultar';">Ver</button>
+    </div>
+  </div>
+  <button type="submit" class="m-cta inline">Iniciar sesión</button>
+</form>
+
+<a href="{% url 'cuentas:registro' %}" class="m-btn">Crear cuenta</a>
+<p class="m-note">Quien paga no necesita cuenta: solo escanea el QR.</p>
 {% endblock %}

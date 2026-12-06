@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Asistente — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="m-head"><h1>Asistente</h1><p>Pregúntale a tu cuenta en palabras simples. Solo lee datos y crea links de cobro: no mueve plata.</p></div>
+
+{% if not configurado %}
+  <div class="m-alert">El asistente no está conectado. Configura <code>CHATBOT_API_URL</code>, <code>CHATBOT_CLIENT_ID</code> y <code>CHATBOT_CLIENT_SECRET</code> en el <code>.env</code>.</div>
+{% else %}
+<section class="m-chat" id="chat" aria-live="polite">
+  <div class="m-msg bot">Hola @{{ receptor.alias }}. ¿Qué quieres saber de tu plata?</div>
+</section>
+<div class="m-pills" id="sugs">
+  {% for s in sugerencias %}<button type="button" class="m-toggle sug">{{ s }}</button>{% endfor %}
+</div>
+<form id="chatForm" class="m-chatbar" autocomplete="off">
+  <input id="chatInput" class="m-input" maxlength="1000" placeholder="Escribe tu pregunta" enterkeyhint="send" aria-label="Pregunta" />
+  <button id="chatSend" type="submit" class="m-send" aria-label="Enviar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if configurado %}
+<script>
+(function () {
+  const chat = document.getElementById("chat"), form = document.getElementById("chatForm");
+  const input = document.getElementById("chatInput"), send = document.getElementById("chatSend");
+  const csrf = document.querySelector("[name=csrfmiddlewaretoken]")?.value || (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || "";
+  const TOOLS = {
+    saldo_wallet: "Revisando tu saldo…", resumen_ventas: "Sumando tus ventas…", ver_transaccion: "Buscando el pago…",
+    movimientos_wallet: "Revisando tus movimientos…", ver_payout: "Revisando la transferencia…",
+    conciliacion: "Revisando depósitos…", crear_link_cobro: "Creando el link de cobro…",
+  };
+  const add = (cls, text) => { const d = document.createElement("div"); d.className = "m-msg " + cls; d.textContent = text; chat.append(d); d.scrollIntoView({ block: "end" }); return d; };
+
+  async function ask(q) {
+    q = q.trim();
+    if (!q || send.disabled) return;
+    document.getElementById("sugs").style.display = "none";
+    add("me", q);
+    input.value = ""; send.disabled = true;
+    const bot = add("bot wait", "Pensando…");
+    let text = "";
+    try {
+      const res = await fetch("{% url 'asistente:stream' %}", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf }, body: JSON.stringify({ message: q }),
+      });
+      if (!res.ok || !res.body) throw new Error();
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split("\n\n"); buf = parts.pop();
+        for (const p of parts) {
+          if (!p.startsWith("data:")) continue;
+          let ev; try { ev = JSON.parse(p.slice(5)); } catch (_) { continue; }
+          if (ev.type === "tool") { bot.textContent = TOOLS[ev.content] || "Consultando…"; }
+          else if (ev.type === "token") { text += ev.content || ""; bot.classList.remove("wait"); bot.textContent = text; bot.scrollIntoView({ block: "end" }); }
+          else if (ev.type === "error") { bot.className = "m-msg bot err"; bot.textContent = ev.error || "Algo falló."; }
+        }
+      }
+      if (!text && !bot.classList.contains("err")) { bot.classList.remove("wait"); bot.textContent = "No obtuve respuesta. Intenta de nuevo."; }
+    } catch (_) {
+      bot.className = "m-msg bot err"; bot.textContent = "No pude hablar con el asistente.";
+    } finally { send.disabled = false; input.focus(); }
+  }
+  form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+  document.querySelectorAll(".sug").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+})();
+</script>
+{% endif %}
+{% endblock %}

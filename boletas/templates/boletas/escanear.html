@@ -29,6 +29,7 @@
 
 {% else %}
 {{ lectura|json_script:"lectura-data" }}
+{{ contactos_json|json_script:"contactos-data" }}
 
 <!-- Paso 2 -->
 <section class="m-card">
@@ -60,6 +61,10 @@
   <div class="m-step"><b>3</b>¿Quién consumió qué?</div>
   <div style="padding:0 14px 12px;display:flex;flex-direction:column;gap:10px">
     <div class="m-people" id="peopleChips"></div>
+    <div id="fromContacts" hidden>
+      <div class="m-label" style="margin-top:4px">De tus contactos</div>
+      <div class="m-pills" id="contactSuggest"></div>
+    </div>
     <form id="addPersonForm" class="m-search" autocomplete="off">
       <input id="personInput" class="m-input" placeholder="Agregar persona" maxlength="40" enterkeyhint="done" />
       <button class="m-btn" type="submit" style="padding:0 16px">Agregar</button>
@@ -122,7 +127,9 @@
       items.push({ descripcion: it.descripcion, cantidad: q, precio_unitario_clp: pu, monto_clp: it.monto_clp });
     }
   });
+  const contactos = JSON.parse(document.getElementById("contactos-data").textContent);
   let personas = [];
+  let personaContacto = [];  // id de contacto por persona (o null)
   let asign = items.map(() => new Set());
 
   const repartirIgual = (monto, n) => { const b = Math.floor(monto / n), r = monto - b * n; return Array.from({ length: n }, (_, i) => b + (i < r ? 1 : 0)); };
@@ -158,11 +165,31 @@
     personas.forEach((p, i) => {
       const chip = el("span", { class: "m-person", style: `background:${COLORS[i % COLORS.length]}` }, p);
       const x = el("button", { type: "button", "aria-label": `Quitar a ${p}` }, "×");
-      x.addEventListener("click", () => { personas.splice(i, 1); asign = asign.map((s) => new Set([...s].filter((q) => q !== i).map((q) => (q > i ? q - 1 : q)))); renderAll(); });
+      x.addEventListener("click", () => { personas.splice(i, 1); personaContacto.splice(i, 1); asign = asign.map((s) => new Set([...s].filter((q) => q !== i).map((q) => (q > i ? q - 1 : q)))); renderAll(); });
       chip.append(x);
       box.append(chip);
     });
     if (!personas.length) box.append(el("span", { class: "m-note" }, "Agrega a las personas de la mesa."));
+    renderSuggest();
+  }
+
+  function addPersona(name, contactoId) {
+    name = (name || "").trim();
+    if (!name || personas.some((p) => p.toLowerCase() === name.toLowerCase()) || personas.length >= 20) return false;
+    personas.push(name); personaContacto.push(contactoId || null);
+    return true;
+  }
+
+  function renderSuggest() {
+    const wrap = document.getElementById("fromContacts"), box = document.getElementById("contactSuggest");
+    const libres = contactos.filter((c) => !personaContacto.includes(c.id) && !personas.some((p) => p.toLowerCase() === c.nombre.toLowerCase()));
+    wrap.hidden = !libres.length;
+    box.replaceChildren();
+    libres.forEach((c) => {
+      const b = el("button", { type: "button", class: "m-toggle" }, "+ " + c.nombre);
+      b.addEventListener("click", () => { if (addPersona(c.nombre, c.id)) renderAll(); });
+      box.append(b);
+    });
   }
 
   function renderAssign() {
@@ -230,7 +257,7 @@
     btn.textContent = ok ? `Crear ${filas.length} cobro${filas.length > 1 ? "s" : ""} · ${fmt(totalPartes)}` : "Crear cobros";
     document.getElementById("payloadInput").value = JSON.stringify({
       items: items.map(({ descripcion, cantidad, precio_unitario_clp, monto_clp }) => ({ descripcion, cantidad, precio_unitario_clp, monto_clp })),
-      personas, asignaciones: asign.map((s) => [...s]), propina_clp: propina, propina_modo: modo,
+      personas, contacto_ids: personaContacto, asignaciones: asign.map((s) => [...s]), propina_clp: propina, propina_modo: modo,
     });
   }
 
@@ -240,8 +267,8 @@
     e.preventDefault();
     const inp = document.getElementById("personInput");
     const name = inp.value.trim();
-    if (!name || personas.some((p) => p.toLowerCase() === name.toLowerCase()) || personas.length >= 20) return;
-    personas.push(name); inp.value = ""; renderAll(); inp.focus();
+    if (!addPersona(name, null)) return;
+    inp.value = ""; renderAll(); inp.focus();
   });
   document.getElementById("allShareBtn").addEventListener("click", () => { asign = items.map(() => new Set(personas.map((_, i) => i))); renderAll(); });
   document.getElementById("clearBtn").addEventListener("click", () => { asign = items.map(() => new Set()); renderAll(); });

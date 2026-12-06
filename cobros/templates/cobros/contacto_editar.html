@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}{{ contacto.nombre }} — {{ APP_NAME }}{% endblock %}
+{% block content %}
+<a href="{% url 'cobros:contactos' %}" class="m-back">‹ Contactos</a>
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <div><label class="m-label" for="nombre">Nombre</label><input id="nombre" name="nombre" required maxlength="120" value="{{ contacto.nombre }}" class="m-input" /></div>
+  <div><label class="m-label" for="tel">Teléfono</label><input id="tel" name="telefono" type="tel" inputmode="tel" value="{{ contacto.telefono }}" class="m-input" /></div>
+  <div><label class="m-label" for="mail">Correo</label><input id="mail" name="email" type="email" inputmode="email" autocapitalize="none" value="{{ contacto.email }}" class="m-input" /></div>
+  <label class="m-check-row"><input type="checkbox" name="favorito" {% if contacto.favorito %}checked{% endif %} /> Favorito</label>
+  <button type="submit" class="m-cta inline">Guardar cambios</button>
+</form>
+
+{% if partes %}
+<section class="m-card">
+  <div class="m-section-title">Cobros con {{ contacto.nombre }}</div>
+  <div class="m-list">
+    {% for p in partes %}
+      <a href="{% url 'cobros:detalle' p.solicitud_id %}" class="m-li">
+        <div style="min-width:0"><div class="t">{{ p.solicitud.concepto }}</div><div class="s">{{ p.created_at|date:"d/m/Y" }}</div></div>
+        <div class="v">{{ p.monto_clp|clp }}<br><span class="m-pill {% if p.estado == 'pagada' %}ok{% elif p.estado == 'rechazada' or p.estado == 'vencida' %}bad{% else %}wait{% endif %}">{{ p.estado }}</span></div>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<form method="post" onsubmit="return confirm('¿Eliminar a {{ contacto.nombre|escapejs }} de tus contactos?');">
+  {% csrf_token %}<input type="hidden" name="action" value="delete" />
+  <button type="submit" class="m-btn link" style="width:100%;color:var(--pay-danger)">Eliminar contacto</button>
+</form>
+{% endblock %}

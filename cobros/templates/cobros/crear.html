@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Crear cobro — {{ APP_NAME }}{% endblock %}
+
 {% block content %}
 <div class="m-head"><h1>Nuevo cobro</h1><p>Genera un QR y un link para compartir.</p></div>
 
@@ -21,8 +22,23 @@
     </div>
   </div>
   <div id="grupoWrap" hidden>
-    <label class="m-label" for="cant">Cantidad de personas</label>
-    <input id="cant" name="cantidad_pagadores" type="number" inputmode="numeric" min="2" max="20" value="4" class="m-input" />
+    {% if contactos %}
+      <span class="m-label">¿Con quiénes? <span id="selCount" style="color:#111827"></span></span>
+      <div class="m-pills" id="contactPills">
+        {% for c in contactos %}
+          <label class="m-toggle-cb"><input type="checkbox" name="contacto_ids" value="{{ c.id }}" />{% if c.favorito %}★ {% endif %}{{ c.nombre }}</label>
+        {% endfor %}
+      </div>
+      <p class="m-note" style="text-align:left;padding:8px 2px 0">Incluye tu nombre si tú también pagas. <a href="{% url 'cobros:contactos' %}" style="color:var(--pay-trust)">Agregar contacto</a></p>
+      <div id="cantWrap" style="margin-top:12px">
+        <label class="m-label" for="cant">O solo la cantidad de personas</label>
+        <input id="cant" name="cantidad_pagadores" type="number" inputmode="numeric" min="2" max="20" value="4" class="m-input" />
+      </div>
+    {% else %}
+      <label class="m-label" for="cant">Cantidad de personas</label>
+      <input id="cant" name="cantidad_pagadores" type="number" inputmode="numeric" min="2" max="20" value="4" class="m-input" />
+      <p class="m-note" style="text-align:left;padding:8px 2px 0"><a href="{% url 'cobros:contactos' %}" style="color:var(--pay-trust)">Guarda contactos</a> para cobrarle a cada uno por su nombre.</p>
+    {% endif %}
   </div>
   <details class="m-more">
     <summary>Más opciones</summary>
@@ -39,4 +55,20 @@
   </details>
   <button type="submit" class="m-cta inline">Crear cobro</button>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const pills = document.getElementById("contactPills");
+    if (!pills) return;
+    const update = () => {
+      const n = pills.querySelectorAll("input:checked").length;
+      document.getElementById("selCount").textContent = n ? `· ${n} seleccionad${n === 1 ? "o" : "os"}` : "";
+      document.getElementById("cantWrap").hidden = n > 0;
+    };
+    pills.addEventListener("change", update);
+    update();
+  })();
+</script>
 {% endblock %}

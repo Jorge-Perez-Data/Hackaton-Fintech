@@ -49,6 +49,7 @@ def escanear_boleta_view(request):
                     asignaciones=data.get("asignaciones") or [],
                     propina_clp=int(data.get("propina_clp") or 0),
                     propina_modo=str(data.get("propina_modo") or "ninguna"),
+                    contacto_ids=data.get("contacto_ids") or [],
                     lectura=lectura,
                 )
                 request.session.pop(SESSION_KEY, None)
@@ -59,5 +60,10 @@ def escanear_boleta_view(request):
     return render(
         request,
         "boletas/escanear.html",
-        {"receptor": receptor, "lectura": lectura, "active_tab": "boletas"},
+        {
+            "receptor": receptor,
+            "lectura": lectura,
+            "contactos_json": [{"id": c.id, "nombre": c.nombre} for c in receptor.contactos.all()] if lectura else [],
+            "active_tab": "boletas",
+        },
     )
