@@ -55,3 +55,15 @@ class OCRClienteTests(SimpleTestCase):
                                         "precio_unitario": 1000, "total_linea": 1000}], subtotal_clp=1000)
         with mock.patch("boletas.parser.httpx.post", return_value=_resp(200, data)):
             self.assertTrue(scan_receipt_image(b"img")["alerta_prompt_injection"])
+
+    @override_settings(OCR_API_URL="http://ocr")
+    def test_descuento_usa_items_ya_rebajados(self):
+        data = dict(RESPUESTA, descuento_clp=1000, subtotal_clp=10000, provider_usado="gemini:gemini-flash-lite-latest",
+                    items=[{"descripcion": "Shop (1/2)", "monto_clp": 2727}, {"descripcion": "Shop (2/2)", "monto_clp": 2727},
+                           {"descripcion": "Papas", "monto_clp": 4546}])
+        with mock.patch("boletas.parser.httpx.post", return_value=_resp(200, data)):
+            r = scan_receipt_image(b"img")
+        self.assertEqual(r["suma_items_clp"], 10000)
+        self.assertTrue(r["suma_cuadrada"])
+        self.assertEqual((r["provider_usado"], r["modelo"]), ("gemini", "gemini-flash-lite-latest"))
+

@@ -98,7 +98,10 @@ def _entero(v, defecto: int = 0) -> int:
 def normalizar(data: dict, filename: str = "", latencia_ms: int | None = None) -> dict:
     """Convierte la respuesta del servicio OCR al formato que usa el flujo de 4 pasos."""
     items = []
-    for li in (data.get("lineas") or [])[:60]:
+    descuento = _entero(data.get("descuento_clp"))
+    # Con descuento, las "lineas" traen precios sin rebaja: se usan los "items", que ya lo traen repartido
+    lineas = [] if descuento > 0 and data.get("items") else (data.get("lineas") or [])
+    for li in lineas[:60]:
         desc = str(li.get("descripcion") or "").strip()[:180]
         cantidad = max(1, _entero(li.get("cantidad"), 1))
         total = _entero(li.get("total_linea"))
@@ -114,12 +117,11 @@ def normalizar(data: dict, filename: str = "", latencia_ms: int | None = None) -
         raise OCRError("No encontramos productos en la boleta. Prueba con una foto más nítida.")
 
     suma = sum(i["monto_clp"] for i in items)
-    descuento = _entero(data.get("descuento_clp"))
-    subtotal = _entero(data.get("subtotal_clp"), suma - descuento)
+    subtotal = _entero(data.get("subtotal_clp"), suma)
     notas = [str(n)[:160] for n in data.get("notas") or []]
     motivos = [str(m)[:160] for m in data.get("motivos_revision") or []]
     if descuento:
-        motivos.append(f"La boleta trae un descuento de ${descuento:,}; ajústalo en los productos.".replace(",", "."))
+        notas.append(f"Descuento de ${descuento:,} ya repartido entre los productos.".replace(",", "."))
     alerta = detect_prompt_injection(" ".join([str(data.get("comercio") or ""), filename] + [i["descripcion"] for i in items]))
     if data.get("alerta_prompt_injection"):
         alerta = alerta or str(data.get("alerta_detalle") or "El lector detectó texto sospechoso.")
@@ -128,7 +130,8 @@ def normalizar(data: dict, filename: str = "", latencia_ms: int | None = None) -
         fecha = date.fromisoformat(str(data.get("fecha") or data.get("fecha_emision") or "")[:10]).isoformat()
     except ValueError:
         pass
-    proveedor = str(data.get("provider_usado") or "ocr")[:60]
+    # El servicio responde "proveedor:modelo", p. ej. "gemini:gemini-flash-lite-latest"
+    proveedor, _, modelo = str(data.get("provider_usado") or "ocr").partition(":")
     return {
         "comercio": str(data.get("comercio") or "Comercio")[:120],
         "fecha_emision": fecha,
@@ -138,12 +141,12 @@ def normalizar(data: dict, filename: str = "", latencia_ms: int | None = None) -
         "propina_sugerida_clp": _entero(data.get("propina_sugerida_clp")),
         "total_clp": _entero(data.get("total_clp"), subtotal),
         "suma_items_clp": suma,
-        "suma_cuadrada": not data.get("requiere_revision", suma != subtotal) and suma == subtotal + descuento,
+        "suma_cuadrada": not data.get("requiere_revision", False) and suma == subtotal,
         "advertencias": list(dict.fromkeys(motivos + notas))[:8],
         "alerta_prompt_injection": alerta is not None,
         "alerta_detalle": alerta,
-        "provider_usado": "mock" if proveedor == "mock" else proveedor,
-        "modelo": "sin red" if proveedor == "mock" else proveedor,
+        "provider_usado": proveedor[:32],
+        "modelo": "sin red" if proveedor == "mock" else (modelo or proveedor)[:64],
         "latencia_ms": latencia_ms if latencia_ms is not None else _entero(float(data.get("segundos") or 0) * 1000),
     }
 
