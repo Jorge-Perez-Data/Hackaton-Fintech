@@ -1,1 +1,1 @@
-Recupera tu contraseña de {{ APP_NAME|default:"SD Pay" }}
+Recupera tu PIN de {{ APP_NAME|default:"SD Pay" }}

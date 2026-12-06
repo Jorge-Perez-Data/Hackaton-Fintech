@@ -52,7 +52,7 @@ class FakeProvider:
 
 class FlujoConsumoTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username=settings.DEMO_USER_EMAIL, password=settings.DEMO_USER_PASSWORD)
+        self.user = User.objects.create_user(username=settings.DEMO_USER_EMAIL, password=settings.DEMO_USER_PIN)
         self.receptor = Receptor.objects.create(
             user=self.user, rut="18456789-K", banco="BancoEstado", tipo_cuenta="CuentaRUT",
             numero_cuenta="18456789", alias="camilarojas", telefono="+56987654321", limite_monto_clp=2_000_000, verificado=True,
