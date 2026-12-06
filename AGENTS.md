@@ -1,6 +1,7 @@
 # AlTiro — Reglas del Proyecto (Antigravity)
 
-> Lee `docs/contexto-hackathon-payku-v2.md` antes de hacer cambios estructurales.
+> Lee `docs/guia-payku-oficial.md` y `docs/contexto-hackathon-payku-v2.md` antes de hacer cambios estructurales.
+> Documentación oficial Payku optimizada para LLMs: `https://docs.payku.com/ai/payku-docs-es.md`
 
 ## Arquitectura acordada (no romper contratos)
 - **`backend/` (FastAPI):** único dueño de la base de datos (PostgreSQL / SQLAlchemy), lógica de dominio (`usuario`, `solicitud_cobro`, `parte`, `item`, `evento_pago`), `PaymentProvider` (`PaykuAdapter`), webhooks idempotentes, escaneo de boletas IA y analítica BI.

@@ -1,6 +1,7 @@
 # AlTiro — Guía de Contexto para Claude Code
 
-Lee `docs/contexto-hackathon-payku-v2.md` y `AGENTS.md` antes de escribir código.
+Lee `docs/guia-payku-oficial.md`, `docs/contexto-hackathon-payku-v2.md` y `AGENTS.md` antes de escribir código.
+Documentación oficial Payku en español para LLMs: `https://docs.payku.com/ai/payku-docs-es.md`
 
 ## Resumen del Stack
 - **Backend API & Dominio:** `backend/` (FastAPI + SQLAlchemy + Pydantic v2 + PostgreSQL/SQLite dev).
