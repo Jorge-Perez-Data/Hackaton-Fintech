@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from dotenv import load_dotenv
 
@@ -77,8 +77,8 @@ if _db_url.startswith(("postgres://", "postgresql://")):
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "NAME": _u.path.lstrip("/") or "postgres",
-            "USER": _u.username or "",
-            "PASSWORD": _u.password or "",
+            "USER": unquote(_u.username or ""),
+            "PASSWORD": unquote(_u.password or ""),
             "HOST": _u.hostname or "localhost",
             "PORT": str(_u.port or 5432),
             "CONN_MAX_AGE": 60,
