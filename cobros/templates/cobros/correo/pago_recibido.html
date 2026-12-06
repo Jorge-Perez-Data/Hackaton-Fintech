@@ -1,0 +1,10 @@
+{% extends "cobros/correo/_base.html" %}
+{% block cuerpo %}
+<div style="font-size:14px;color:#6B7280">Te pagaron</div>
+<div style="font-size:32px;font-weight:700;margin:4px 0 8px;font-family:'Courier New',monospace">{{ monto }}</div>
+<div style="font-size:15px;margin-bottom:14px">{{ quien }} pagó «{{ concepto }}» con {{ medio }}.</div>
+<div style="font-size:14px;padding:10px 12px;border-radius:8px;{% if completo %}background:rgba(58,86,196,.10);color:#3A56C4{% else %}background:#EEF8F9;color:#0E6370{% endif %}">
+  {% if completo %}✓ Cobro pagado completo: {{ total }}{% else %}Van {{ pagado }} de {{ total }} · faltan {{ faltan }} por pagar{% endif %}
+</div>
+<a href="{{ url_cobro }}" style="display:block;margin-top:18px;background:#C81D77;color:#fff;text-decoration:none;text-align:center;padding:14px;border-radius:10px;font-weight:700">Ver el cobro</a>
+{% endblock %}

@@ -179,7 +179,9 @@ PAYKU_ALLOW_SANDBOX_SIMULATOR = os.environ.get("PAYKU_ALLOW_SANDBOX_SIMULATOR", 
 PAYKU_MODE = os.environ.get("PAYKU_MODE", "standard").strip().lower()
 PAYKU_DEFAULT_PAYMENT = int(os.environ.get("PAYKU_DEFAULT_PAYMENT", "99"))
 
-# Correo (recuperar contraseña). Sin EMAIL_HOST, los correos se escriben en la consola del servidor.
+# Correo (recuperar contraseña y avisos de pago). Sin EMAIL_HOST, los correos se escriben en la consola.
+# Brevo (gratis, 300/día): EMAIL_HOST=smtp-relay.brevo.com, EMAIL_HOST_USER=<login SMTP>,
+# EMAIL_HOST_PASSWORD=<clave SMTP>, DEFAULT_FROM_EMAIL="SD Pay <correo-verificado-en-brevo>"
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
 if EMAIL_HOST:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
@@ -187,6 +189,7 @@ if EMAIL_HOST:
     EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
     EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
     EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+    EMAIL_TIMEOUT = 10
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"{APP_NAME} <no-responder@{APP_DOMAIN}>")

@@ -63,3 +63,12 @@ def avisar_pago(parte) -> None:
         url=f"/cobros/{sol.id}/",
         tag=f"pago-{parte.id}",
     )
+
+
+def al_confirmar_pago(sender, parte_id: int, **kwargs) -> None:
+    """Receptor del evento pago_confirmado."""
+    from cobros.models import Parte
+
+    parte = Parte.objects.select_related("solicitud__receptor").filter(pk=parte_id).first()
+    if parte:
+        avisar_pago(parte)
