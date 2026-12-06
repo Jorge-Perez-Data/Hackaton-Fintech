@@ -18,8 +18,12 @@ __pycache__/
 *.db
 
 # Django static collection
-frontend/staticfiles/
-frontend/media/
+staticfiles/
+media/
+
+# Local docs / agent skills (no subir .md al repo)
+*.md
+.agents/
 
 # OS & Editors
 .DS_Store
