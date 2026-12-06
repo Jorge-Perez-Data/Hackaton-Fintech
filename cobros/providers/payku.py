@@ -287,6 +287,48 @@ class PaykuAdapter(PaymentProvider):
             raw_sanitized=sanitize_provider_payload(data),
         )
 
+    # ------------------------------------------------------------------
+    # Lectura de la cuenta Payku: wallet y conciliación (montos y comisiones reales)
+    # ------------------------------------------------------------------
+    def saldo_wallet(self) -> dict:
+        """GET /api/wallet (firmado). Devuelve el saldo disponible en CLP."""
+        if self.is_simulator:
+            raise PaymentProviderError("Sin token de Payku no hay saldo real que mostrar.")
+        data = self._signed("GET", "/wallet")
+        return {"disponible_clp": int(float(data.get("amount_available") or 0)), "moneda": data.get("currency", "CLP")}
+
+    def conciliacion(self, desde, hasta) -> list[dict]:
+        """POST /api/conciliation (rango máx. 30 días): por transacción, monto, comisión y depósito."""
+        if self.is_simulator:
+            raise PaymentProviderError("Sin token de Payku no hay conciliación real.")
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                f"{settings.PAYKU_BASE_URL.rstrip('/')}/conciliation",
+                json={"date_init": desde.isoformat(), "date_end": hasta.isoformat()},
+                headers=self._headers(),
+            )
+        if resp.status_code >= 400:
+            raise PaymentProviderError(f"Payku HTTP {resp.status_code} en /conciliation")
+        data = resp.json()
+        bloques = data if isinstance(data, list) else [data]
+        if any(str(b.get("status", "")).lower() == "failed" for b in bloques if isinstance(b, dict)):
+            raise PaymentProviderError("Payku rechazó la conciliación.")
+        filas = []
+        for b in bloques:
+            if not isinstance(b, dict):
+                continue
+            for t in b.get("transaction") or []:
+                filas.append({
+                    "payment_key": str(t.get("payment_key") or ""),
+                    "transaction_id": str(t.get("transaction_id") or ""),
+                    "monto_clp": int(float(t.get("amount") or 0)),
+                    "comision_clp": int(float(t.get("fee") or 0)),
+                    "deposito_clp": float(t.get("amount_deposit") or 0),
+                    "fecha_deposito": t.get("deposit_date"),
+                    "estado_deposito": b.get("status"),
+                })
+        return filas
+
     @staticmethod
     def simulator_set_status(tx_id: str, status: str, method: str = "Visa 4051 (Sandbox)") -> dict | None:
         if tx_id not in _SIMULATOR_TXS:

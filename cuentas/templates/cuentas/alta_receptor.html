@@ -1,61 +1,56 @@
 {% extends "base.html" %}
 {% load clp %}
-{% block title %}Alta del receptor — {{ APP_NAME }}{% endblock %}
+{% block title %}Mi perfil — {{ APP_NAME }}{% endblock %}
 {% block content %}
-<div class="space-y-4">
+<section class="m-card">
+  <div class="m-hero" style="padding-bottom:18px">
+    <div class="m-avatar">{{ receptor.alias|first|upper|default:"?" }}</div>
+    <div class="m-alias">@{{ receptor.alias }}{% if receptor.verificado %}<svg class="m-verified" viewBox="0 0 24 24" aria-label="Verificado"><path fill="#3A56C4" d="M12 1l2.6 2.1 3.3-.4 1.1 3.1 3 1.6-.8 3.2 1.6 2.9-2.4 2.3-.1 3.3-3.3.5-1.9 2.7L12 20.9l-3.1 1.4-1.9-2.7-3.3-.5-.1-3.3L1.2 13.5l1.6-2.9L2 7.4l3-1.6 1.1-3.1 3.3.4z"/><path d="M8 12.3l2.6 2.6L16.2 9.3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>{% endif %}</div>
+  </div>
+  <div class="m-table">
+    <div class="m-row"><span>Tope por cobro</span><span>{{ receptor.limite_monto_clp|clp }}</span></div>
+    <div class="m-row"><span>QR fijo</span><span>/u/{{ receptor.alias }}/</span></div>
+    {% if receptor.numero_cuenta %}<div class="m-row"><span>Cuenta</span><span>{{ receptor.banco }} ****{{ receptor.numero_cuenta|slice:"-4:" }}</span></div>{% endif %}
+  </div>
+</section>
+
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <div class="m-label-sm" style="font-weight:600;color:#111827">Dónde recibes tu plata</div>
   <div>
-    <h1 class="text-base font-semibold text-[#0F172A]">Alta del receptor</h1>
-    <p class="text-xs text-[#64748B]">Cobra con tu RUT de persona natural, sin constituir sociedad ni arrendar POS.</p>
+    <label class="m-label" for="rut">RUT</label>
+    <input id="rut" name="rut" required value="{{ receptor.rut }}" placeholder="18.456.789-K" autocapitalize="characters" class="m-input" />
+  </div>
+  <div>
+    <label class="m-label" for="banco">Banco</label>
+    <select id="banco" name="banco" required class="m-input">
+      <option value="">Elegir banco…</option>
+      {% for val, label in bancos %}<option value="{{ val }}" {% if receptor.banco == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="m-label" for="tipo">Tipo de cuenta</label>
+    <select id="tipo" name="tipo_cuenta" required class="m-input">
+      {% for val, label in tipos_cuenta %}<option value="{{ val }}" {% if receptor.tipo_cuenta == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="m-label" for="cuenta">Número de cuenta</label>
+    <input id="cuenta" name="numero_cuenta" inputmode="numeric" autocomplete="off" class="m-input"
+      {% if receptor.numero_cuenta %}placeholder="****{{ receptor.numero_cuenta|slice:'-4:' }} · deja vacío para mantenerla"{% else %}required placeholder="Ej. 18456789"{% endif %} />
   </div>
 
-  <form method="post" class="bg-white rounded-2xl border border-[#E5E7EB] p-4 space-y-3.5 shadow-sm">
-    {% csrf_token %}
-    <div>
-      <label class="block text-xs font-medium text-[#334155] mb-1">RUT</label>
-      <input name="rut" required value="{{ receptor.rut }}" placeholder="18.456.789-K" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
-    </div>
+  <div class="m-label-sm" style="font-weight:600;color:#111827;margin-top:6px">Cómo te encuentran</div>
+  <div>
+    <label class="m-label" for="alias">Alias</label>
+    <div class="m-prefix"><span>@</span><input id="alias" name="alias" required value="{{ receptor.alias }}" autocapitalize="none" placeholder="camilarojas" class="m-input" /></div>
+  </div>
+  <div>
+    <label class="m-label" for="tel">Teléfono</label>
+    <input id="tel" name="telefono" type="tel" inputmode="tel" autocomplete="tel" required value="{{ receptor.telefono }}" placeholder="+56 9 8765 4321" class="m-input" />
+  </div>
+  <button type="submit" class="m-cta inline">Guardar</button>
+</form>
 
-    <div class="grid grid-cols-2 gap-2.5">
-      <div>
-        <label class="block text-xs font-medium text-[#334155] mb-1">Banco</label>
-        <select name="banco" required class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white">
-          <option value="">Elegir banco...</option>
-          {% for val, label in bancos %}
-            <option value="{{ val }}" {% if receptor.banco == val %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-[#334155] mb-1">Tipo de cuenta</label>
-        <select name="tipo_cuenta" required class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm bg-white">
-          {% for val, label in tipos_cuenta %}
-            <option value="{{ val }}" {% if receptor.tipo_cuenta == val %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    </div>
-
-    <div>
-      <label class="block text-xs font-medium text-[#334155] mb-1">Número de cuenta</label>
-      <input name="numero_cuenta" required value="{{ receptor.numero_cuenta }}" placeholder="Ej. 18456789" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm tabular-nums" />
-    </div>
-
-    <div class="grid grid-cols-2 gap-2.5">
-      <div>
-        <label class="block text-xs font-medium text-[#334155] mb-1">Alias público</label>
-        <input name="alias" required value="{{ receptor.alias }}" placeholder="camilarojas" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-[#334155] mb-1">Teléfono</label>
-        <input name="telefono" required value="{{ receptor.telefono }}" placeholder="+56 9 8765 4321" class="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] text-sm" />
-      </div>
-    </div>
-
-    <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 text-xs text-[#475569]">
-      Tope actual por cobro: <strong class="text-[#0F172A] tabular-nums">{{ receptor.limite_monto_clp|clp }}</strong> · QR fijo: <span class="font-mono">/u/{{ receptor.alias }}/</span>
-    </div>
-
-    <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1D4ED8] text-white text-sm font-semibold">Guardar datos del receptor</button>
-  </form>
-</div>
+<form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
 {% endblock %}

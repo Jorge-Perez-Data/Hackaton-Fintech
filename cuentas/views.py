@@ -35,25 +35,9 @@ def login_view(request):
 
 
 def sso_login_view(request, provider: str):
-    """Demo SSO Google / Apple conectado a django.contrib.auth."""
-    if provider not in ("google", "apple"):
-        return redirect("cuentas:login")
-
-    user = User.objects.filter(email=settings.DEMO_USER_EMAIL).first()
-    if not user:
-        email = f"demo.{provider}@{settings.APP_DOMAIN}"
-        user, created = User.objects.get_or_create(
-            username=email,
-            defaults={"email": email, "first_name": f"Usuario {provider.title()}"},
-        )
-        if created:
-            user.set_unusable_password()
-            user.save()
-            Receptor.objects.create(user=user, alias=_unique_alias(user.first_name))
-
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    messages.success(request, f"Sesión iniciada con {provider.title()}.")
-    return redirect("cobros:lista")
+    """Google / Apple no están integrados: la ruta queda cerrada para no abrir sesiones sin verificar."""
+    messages.info(request, "Por ahora entra con tu correo, RUT o teléfono.")
+    return redirect("cuentas:login")
 
 
 def logout_view(request):
@@ -110,13 +94,14 @@ def alta_receptor_view(request):
             messages.error(request, "Ingresa un alias válido (solo letras, números o guion).")
         elif Receptor.objects.exclude(pk=receptor.pk).filter(alias=alias).exists():
             messages.error(request, f"El alias @{alias} ya está ocupado. Elige otro.")
-        elif not banco or not numero_cuenta or not telefono:
+        elif not banco or not (numero_cuenta or receptor.numero_cuenta) or not telefono:
             messages.error(request, "Completa banco, número de cuenta y teléfono.")
         else:
             receptor.rut = normalize_rut(rut_raw)
             receptor.banco = banco
             receptor.tipo_cuenta = tipo_cuenta or "Cuenta Vista"
-            receptor.numero_cuenta = numero_cuenta
+            if numero_cuenta:  # vacío = mantener la cuenta guardada (no se muestra completa)
+                receptor.numero_cuenta = re.sub(r"[^0-9]", "", numero_cuenta)
             receptor.alias = alias
             receptor.telefono = telefono
             receptor.verificado = True

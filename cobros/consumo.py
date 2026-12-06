@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from cobros.models import AsignacionItem, Boleta, ItemBoleta, Parte, Receptor, SolicitudCobro
+from cobros.models import AsignacionItem, Boleta, Contacto, ItemBoleta, Parte, Receptor, SolicitudCobro
 from cobros.supabase_sync import registrar_auditoria, sync_solicitud_cobro
 from cobros.utils import generate_codigo, generate_public_token
 
@@ -112,8 +112,16 @@ def calcular_reparto(*, items: list[dict], personas: list[str], asignaciones: li
 
 def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: list, personas: list[str],
                             asignaciones: list[list[int]], propina_clp: int, propina_modo: str,
-                            lectura: dict | None = None, minutos_vencimiento: int = 120) -> SolicitudCobro:
+                            lectura: dict | None = None, minutos_vencimiento: int = 120,
+                            contacto_ids: list | None = None) -> SolicitudCobro:
     items = normalizar_items(items_raw)
+    # Cada persona puede venir de tus contactos (misma posición que en "personas")
+    ids = [int(x) if str(x).isdigit() else None for x in (contacto_ids or [])][: len(personas)]
+    ids += [None] * (len(personas) - len(ids))
+    propios = {c.id: c for c in Contacto.objects.filter(receptor=receptor, id__in=[i for i in ids if i])}
+    if any(i and i not in propios for i in ids):
+        raise RepartoError("Solo puedes dividir con tus propios contactos.")
+    contactos = [propios.get(i) if i else None for i in ids]
     filas = calcular_reparto(items=items, personas=personas, asignaciones=asignaciones,
                              propina_clp=propina_clp, propina_modo=propina_modo)
     subtotal = sum(i["monto_clp"] for i in items)
@@ -148,9 +156,10 @@ def crear_cobro_por_consumo(*, receptor: Receptor, concepto: str, items_raw: lis
             )
             for i in items
         ]
-        for f in filas:
+        for f, contacto in zip(filas, contactos):
             parte = Parte.objects.create(
-                solicitud=sol, pagador_alias=f["nombre"], pagador_email=settings.DEFAULT_PAGADOR_EMAIL,
+                solicitud=sol, contacto=contacto, pagador_alias=f["nombre"],
+                pagador_email=(contacto.email if contacto and contacto.email else settings.DEFAULT_PAGADOR_EMAIL),
                 monto_clp=f["total_clp"], estado="pendiente",
             )
             AsignacionItem.objects.bulk_create([

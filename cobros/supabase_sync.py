@@ -237,6 +237,27 @@ def sync_contacto(contacto, *, client: SupabaseRestClient | None = None, raise_e
         return None
 
 
+def borrar_contacto_supabase(receptor, *, telefono: str = "", email: str = "", client: SupabaseRestClient | None = None) -> None:
+    """Quita el espejo de un contacto borrado (o cuyo teléfono cambió)."""
+    sb = _client_or_none(client)
+    if sb is None:
+        return
+    try:
+        sb_receptor_id = sync_receptor(receptor, client=sb)
+        if not sb_receptor_id:
+            return
+        filtros = {"receptor_id": f"eq.{sb_receptor_id}"}
+        if telefono:
+            filtros["telefono"] = f"eq.{telefono}"
+        elif email:
+            filtros["email"] = f"eq.{email}"
+        else:
+            return
+        sb.delete("contacto", filtros)
+    except Exception as exc:
+        logger.warning("Supabase borrar_contacto falló: %s", exc)
+
+
 def sync_parte(
     parte,
     *,

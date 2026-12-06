@@ -6,6 +6,7 @@
 {% with r=cobro.receptor cerrado=cobro.esta_vencida %}
 <form method="post" id="pay-form" class="contents">
 {% csrf_token %}
+{% if cobro.modo == "equal" and parte_sel %}<input type="hidden" name="parte_id" value="{{ parte_sel }}" />{% endif %}
 <section class="m-card">
   <div class="m-hero">
     {% include "pay/components/perfil.html" with receptor=r %}

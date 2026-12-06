@@ -7,7 +7,7 @@
   <div class="m-hero" style="padding-top:18px">
     <div class="m-amount" style="margin-top:0">{{ cobro.monto_total_clp|clp }} <span class="cur">CLP</span></div>
     <div class="m-concept">{{ cobro.concepto }}</div>
-    <span id="statusBadge" class="m-state {% if cobro.estado == 'pagada' %}ok{% elif cobro.estado == 'vencida' %}bad{% else %}wait{% endif %}">{{ cobro.estado }}</span>
+    <span id="statusBadge" class="m-state {% if cobro.estado == 'pagada' %}ok{% elif cobro.estado == 'vencida' %}bad{% elif cobro.estado == 'cancelada' %}off{% else %}wait{% endif %}">{{ cobro.estado }}</span>
   </div>
   <div class="m-table">
     <div class="m-row"><span>Vence en</span><span id="countdownClock">--:--</span></div>
@@ -18,7 +18,11 @@
 
 <div class="m-actions">
   <button type="button" id="copyLinkBtn" class="m-btn primary">Copiar link</button>
-  <a href="{% url 'publico:pagar_token' cobro.token_publico %}" class="m-btn">Abrir link</a>
+  {% if whatsapp_general %}
+    <a href="{{ whatsapp_general }}" target="_blank" rel="noopener" class="m-btn m-wa-btn">{% include "pay/components/wa_icon.html" %} WhatsApp</a>
+  {% else %}
+    <a href="{% url 'publico:pagar_token' cobro.token_publico %}" class="m-btn">Abrir link</a>
+  {% endif %}
 </div>
 
 <section class="m-card">
@@ -36,14 +40,17 @@
   </div>
 </section>
 
-{% if cobro.modo == "consumo" %}
+{% if links_personas %}
 <section class="m-card">
-  <div class="m-section-title">Link para cada persona</div>
+  <div class="m-section-title">Envíale a cada uno su parte</div>
   <div class="m-list">
-    {% for p in cobro.partes.all %}
+    {% for lp in links_personas %}
       <div class="m-li">
-        <div style="min-width:0"><div class="t">{{ p.pagador_alias }}</div><div class="s">{{ p.monto_clp|clp }}</div></div>
-        <button type="button" class="m-btn copy-parte" style="min-height:40px;padding:0 14px;font-size:14px" data-link="{{ cobro.public_pay_url }}/?parte={{ p.id }}">Copiar link</button>
+        <div style="min-width:0"><div class="t">{{ lp.parte.pagador_alias }}</div><div class="s">{{ lp.parte.monto_clp|clp }} · {{ lp.parte.estado }}</div></div>
+        <div style="display:flex;gap:6px">
+          {% if lp.whatsapp %}<a href="{{ lp.whatsapp }}" target="_blank" rel="noopener" class="m-wa" aria-label="Enviar por WhatsApp a {{ lp.parte.pagador_alias }}">{% include "pay/components/wa_icon.html" %}</a>{% endif %}
+          <button type="button" class="m-btn copy-parte" style="min-height:44px;padding:0 12px;font-size:14px" data-link="{{ lp.link }}">Copiar</button>
+        </div>
       </div>
     {% endfor %}
   </div>
@@ -54,6 +61,12 @@
   {% csrf_token %}
   <button type="submit" class="m-btn">Re-consultar estado en Payku</button>
 </form>
+{% if cobro.estado == "pendiente" or cobro.estado == "propuesta" %}
+<form method="post" action="{% url 'cobros:cancelar' cobro.id %}" onsubmit="return confirm('¿Cancelar este cobro? El link y el QR dejarán de aceptar pagos. No se puede deshacer.');">
+  {% csrf_token %}
+  <button type="submit" class="m-btn" style="color:var(--pay-danger)">Cancelar cobro</button>
+</form>
+{% endif %}
 <button type="button" id="nfcWriteBtn" class="m-btn link">Grabar en sticker NFC (Chrome Android)</button>
 <p id="nfcStatus" class="hidden m-note"></p>
 {% endblock %}
@@ -94,7 +107,7 @@
 
       const badge = document.getElementById("statusBadge");
       badge.textContent = data.estado;
-      badge.className = "m-state " + (data.estado === "pagada" ? "ok" : data.estado === "vencida" ? "bad" : "wait");
+      badge.className = "m-state " + (data.estado === "pagada" ? "ok" : data.estado === "vencida" ? "bad" : data.estado === "cancelada" ? "off" : "wait");
 
       document.getElementById("liveSummary").textContent =
         `${fmtCLP(data.monto_pagado_clp)} / ${fmtCLP(data.monto_pagado_clp + data.monto_pendiente_clp)}`;
@@ -120,7 +133,7 @@
 
   // Links individuales (boleta por consumo)
   document.querySelectorAll(".copy-parte").forEach((b) => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = "Copiado ✓"; setTimeout(() => (b.textContent = "Copiar link"), 1800); } catch (_) {}
+    try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = "Copiado ✓"; setTimeout(() => (b.textContent = "Copiar"), 1800); } catch (_) {}
   }));
 
   // Web NFC opcional

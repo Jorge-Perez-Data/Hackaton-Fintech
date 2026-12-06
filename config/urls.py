@@ -35,6 +35,7 @@ urlpatterns = [
     path("", root_redirect, name="root"),
     path("cuentas/", include(("cuentas.urls", "cuentas"), namespace="cuentas")),
     path("cobros/", include(("cobros.urls", "cobros"), namespace="cobros")),
+    path("asistente/", include(("asistente.urls", "asistente"), namespace="asistente")),
     path("boletas/", include(("boletas.urls", "boletas"), namespace="boletas")),
     path("", include(("publico.urls", "publico"), namespace="publico")),
 ]

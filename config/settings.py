@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "cuentas",
     "publico",
     "boletas",
+    "asistente",
 ]
 
 MIDDLEWARE = [
@@ -150,17 +151,20 @@ SUPABASE_SYNC_ENABLED = (
 PAYKU_BASE_URL = os.environ.get("PAYKU_BASE_URL", "https://des.payku.cl/api").rstrip("/")
 PAYKU_PUBLIC_TOKEN = os.environ.get("PAYKU_PUBLIC_TOKEN", "").strip()
 PAYKU_PRIVATE_TOKEN = os.environ.get("PAYKU_PRIVATE_TOKEN", "").strip()
-PAYKU_ALLOW_SANDBOX_SIMULATOR = os.environ.get("PAYKU_ALLOW_SANDBOX_SIMULATOR", "true").lower() == "true"
+# Por defecto NO se simula: sin token, los cobros fallan en vez de inventar pagos
+PAYKU_ALLOW_SANDBOX_SIMULATOR = os.environ.get("PAYKU_ALLOW_SANDBOX_SIMULATOR", "false").lower() == "true"
 PAYKU_MODE = os.environ.get("PAYKU_MODE", "standard").strip().lower()
 PAYKU_DEFAULT_PAYMENT = int(os.environ.get("PAYKU_DEFAULT_PAYMENT", "99"))
 
-# OCR / Visión IA
-AI_VISION_PROVIDER = os.environ.get("AI_VISION_PROVIDER", "mock").strip().lower()
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+# OCR: microservicio externo (repo de Javier). SD Pay solo lo consume.
+OCR_API_URL = os.environ.get("OCR_API_URL", "").strip().rstrip("/")
+OCR_API_TOKEN = os.environ.get("OCR_API_TOKEN", "").strip()
 
 # MCP
+# Chatbot "Habla con tu cuenta" (servicio externo: github.com/SirCodak/hackaton_Chatbot)
+CHATBOT_API_URL = os.environ.get("CHATBOT_API_URL", "").rstrip("/")  # ej. http://127.0.0.1:8001/api/v1
+CHATBOT_CLIENT_ID = os.environ.get("CHATBOT_CLIENT_ID", "")
+CHATBOT_CLIENT_SECRET = os.environ.get("CHATBOT_CLIENT_SECRET", "")
+
 MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN", f"{APP_SLUG}-mcp-dev-token")
 MAX_SINGLE_CHARGE_CLP = 5_000_000

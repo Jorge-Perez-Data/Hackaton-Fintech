@@ -184,8 +184,8 @@ def iniciar_pago_publico(
                 it.save(update_fields=["estado", "parte"])
         else:
             libres = Parte.objects.select_for_update().filter(solicitud=solicitud, estado__in=["pendiente", "rechazada"])
-            if solicitud.modo == "consumo":
-                # Cada persona tiene un monto distinto: debe elegir la suya
+            if solicitud.modo == "consumo" or parte_id:
+                # Cada persona tiene su propio link (?parte=); en "consumo" es obligatorio elegir
                 if not parte_id:
                     raise DomainError("Elige tu nombre para ver cuánto te toca.")
                 parte = libres.filter(id=parte_id).first()
@@ -308,9 +308,11 @@ def verificar_y_aplicar_estado_parte(
 
 
 def guardar_contacto(
-    *, receptor: Receptor, nombre: str, telefono: str = "", email: str = "", favorito: bool = False
+    *, receptor: Receptor, nombre: str, telefono: str = "", email: str = "", favorito: bool = False,
+    contacto: Contacto | None = None,
 ) -> Contacto:
     """Crea o actualiza un contacto (único por teléfono) y lo enlaza si esa persona ya usa la app."""
+    from cobros.supabase_sync import borrar_contacto_supabase, sync_contacto
     from cobros.utils import normalize_phone
 
     nombre = (nombre or "").strip()[:120]
@@ -320,14 +322,58 @@ def guardar_contacto(
         raise DomainError("El contacto necesita un nombre.")
     if not telefono and not email:
         raise DomainError("Agrega al menos un teléfono o un correo.")
+    if contacto is not None and contacto.receptor_id != receptor.id:
+        raise DomainError("Contacto no encontrado.")
 
-    contacto = Contacto.objects.filter(receptor=receptor, telefono=telefono).first() if telefono else None
-    contacto = contacto or Contacto(receptor=receptor)
+    duplicado = Contacto.objects.filter(receptor=receptor, telefono=telefono).first() if telefono else None
+    if contacto is None:
+        contacto = duplicado or Contacto(receptor=receptor)
+    elif duplicado and duplicado.pk != contacto.pk:
+        raise DomainError(f"Ya tienes a {duplicado.nombre} con ese teléfono.")
+
+    antes = (contacto.telefono, contacto.email) if contacto.pk else None
     contacto.nombre, contacto.telefono, contacto.email, contacto.favorito = nombre, telefono, email, favorito
     vinculado = Receptor.objects.filter(telefono=telefono).exclude(pk=receptor.pk).first() if telefono else None
     contacto.receptor_vinculado = vinculado
     contacto.save()
-    from cobros.supabase_sync import sync_contacto
-
+    if antes and antes != (telefono, email):
+        borrar_contacto_supabase(receptor, telefono=antes[0], email=antes[1])
     sync_contacto(contacto)
     return contacto
+
+
+def eliminar_contacto(*, receptor: Receptor, contacto: Contacto) -> None:
+    from cobros.supabase_sync import borrar_contacto_supabase
+
+    if contacto.receptor_id != receptor.id:
+        raise DomainError("Contacto no encontrado.")
+    tel, mail = contacto.telefono, contacto.email
+    contacto.delete()  # las partes antiguas conservan el nombre (contacto queda en NULL)
+    borrar_contacto_supabase(receptor, telefono=tel, email=mail)
+
+
+def cancelar_solicitud(*, receptor: Receptor, solicitud: SolicitudCobro) -> SolicitudCobro:
+    """Cancela un cobro que nadie ha pagado. Con pagos hechos o en curso no se cancela (requeriría reembolso)."""
+    if solicitud.receptor_id != receptor.id:
+        raise DomainError("Cobro no encontrado.")
+    with transaction.atomic():
+        sol = SolicitudCobro.objects.select_for_update().get(pk=solicitud.pk)
+        if sol.estado not in ("pendiente", "propuesta", "borrador"):
+            raise DomainError(f"Este cobro no se puede cancelar (estado: {sol.estado}).")
+        partes = list(Parte.objects.select_for_update().filter(solicitud=sol))
+        if any(p.estado in ("pagada", "iniciada") for p in partes):
+            raise DomainError("Alguien ya pagó o está pagando este cobro, así que no se puede cancelar.")
+        Parte.objects.filter(solicitud=sol, estado__in=["pendiente", "rechazada"]).update(estado="vencida")
+        ItemBoleta.objects.filter(solicitud=sol).update(estado="disponible", parte=None)
+        sol.estado = "cancelada"
+        sol.save(update_fields=["estado"])
+
+    sb_sol_id = sync_solicitud_cobro(sol)
+    if sb_sol_id:
+        for p in sol.partes.all():
+            sync_parte(p, sb_solicitud_id=sb_sol_id)
+    registrar_auditoria(
+        actor_tipo="usuario", accion="cancelar", entidad="solicitud_cobro", entidad_id=sb_sol_id,
+        detalle={"codigo": sol.codigo, "monto_total": sol.monto_total_clp},
+    )
+    return sol
