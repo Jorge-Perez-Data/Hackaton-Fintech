@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from cobros.models import EventoPago, Parte, Receptor, SolicitudCobro
-from cobros.services import DomainError, anular_pago, cancelar_solicitud, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
+from cobros.services import DomainError, anular_pago, cancelar_solicitud, editar_solicitud, vencer_cobros_de, vencer_si_corresponde, crear_solicitud_cobro, verificar_y_aplicar_estado_parte
 from cobros.supabase_sync import get_saldo_receptor, registrar_auditoria, sync_solicitud_cobro
 from cobros.utils import make_qr_svg, whatsapp_link
 
@@ -32,36 +32,88 @@ def _get_receptor(user) -> Receptor:
     return rec
 
 
+FILTROS_COBROS = {
+    "abiertos": ("Por cobrar", ["pendiente", "parcial", "propuesta"]),
+    "pagados": ("Pagados", ["pagada"]),
+    "cerrados": ("Cerrados", ["vencida", "cancelada", "reembolsada"]),
+    "todos": ("Todos", None),
+}
+ESTADO_HUMANO = {
+    "pendiente": ("Por cobrar", "wait"), "parcial": ("Pago parcial", "wait"), "propuesta": ("Por confirmar", "wait"),
+    "pagada": ("Pagado", "ok"), "vencida": ("Vencido", "bad"), "cancelada": ("Cancelado", "off"),
+    "reembolsada": ("Reembolsado", "off"), "borrador": ("Borrador", "off"),
+}
+
+
+def _grupo_fecha(fecha, hoy) -> str:
+    dias = (hoy - fecha).days
+    if dias <= 0:
+        return "Hoy"
+    if dias == 1:
+        return "Ayer"
+    if dias < 7:
+        return "Esta semana"
+    if fecha.year == hoy.year and fecha.month == hoy.month:
+        return "Este mes"
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    return f"{meses[fecha.month - 1].capitalize()} {fecha.year}"
+
+
 @login_required
 def lista_cobros_view(request):
+    from django.db.models import Count, Q
+
     receptor = _get_receptor(request.user)
-    estado = request.GET.get("estado", "").strip()
-    q = request.GET.get("q", "").strip()
+    vencer_cobros_de(receptor)
+    filtro = request.GET.get("f", "todos")
+    filtro = filtro if filtro in FILTROS_COBROS else "todos"
+    q = request.GET.get("q", "").strip()[:80]
 
-    qs = SolicitudCobro.objects.filter(receptor=receptor).prefetch_related("partes", "items")
-    # Marcar vencidas en caliente al listar
-    now = timezone.now()
-    qs.filter(estado="pendiente", vence_en__lt=now).update(estado="vencida")
-
-    if estado:
-        qs = qs.filter(estado=estado)
+    base = SolicitudCobro.objects.filter(receptor=receptor)
     if q:
-        qs = qs.filter(concepto__icontains=q)
+        base = base.filter(Q(concepto__icontains=q) | Q(codigo__icontains=q) | Q(partes__pagador_alias__icontains=q)).distinct()
+    # Contadores por grupo, respetando la búsqueda
+    conteo = dict(base.values_list("estado").annotate(n=Count("id", distinct=True)).values_list("estado", "n"))
+    filtros = [
+        {"clave": k, "nombre": nombre, "n": sum(conteo.values()) if est is None else sum(conteo.get(e, 0) for e in est),
+         "on": k == filtro}
+        for k, (nombre, est) in FILTROS_COBROS.items()
+    ]
+    qs = base if FILTROS_COBROS[filtro][1] is None else base.filter(estado__in=FILTROS_COBROS[filtro][1])
+    qs = qs.prefetch_related("partes").order_by("-created_at")[:60]
 
-    all_paid = Parte.objects.filter(solicitud__receptor=receptor, estado="pagada")
-    total_cobrado = sum(p.monto_clp for p in all_paid)
-    pendientes_count = SolicitudCobro.objects.filter(receptor=receptor, estado__in=["pendiente", "parcial"]).count()
+    hoy = timezone.localdate()
+    grupos: list[dict] = []
+    for c in qs:
+        etiqueta = _grupo_fecha(timezone.localtime(c.created_at).date(), hoy)
+        if not grupos or grupos[-1]["titulo"] != etiqueta:
+            grupos.append({"titulo": etiqueta, "cobros": []})
+        partes = list(c.partes.all())
+        pagado = sum(p.monto_clp for p in partes if p.estado == "pagada")
+        humano, tono = ESTADO_HUMANO.get(c.estado, (c.estado, "wait"))
+        grupos[-1]["cobros"].append({
+            "c": c, "estado": humano, "tono": tono, "pagado": pagado,
+            "avance": min(100, round(100 * pagado / c.monto_total_clp)) if c.monto_total_clp else 0,
+            "personas": sum(1 for p in partes if p.estado != "vencida" or c.estado == "vencida") if c.modo != "single" else 0,
+            "abierto": c.estado in ("pendiente", "parcial", "propuesta"),
+        })
 
+    total_cobrado = sum(p.monto_clp for p in Parte.objects.filter(solicitud__receptor=receptor, estado="pagada"))
+    por_cobrar = sum(
+        p.monto_clp for p in Parte.objects.filter(solicitud__receptor=receptor, solicitud__estado__in=["pendiente", "parcial"],
+                                                  estado__in=["pendiente", "rechazada", "iniciada"]))
     return render(
         request,
         "cobros/lista.html",
         {
             "receptor": receptor,
-            "cobros": qs[:50],
-            "estado_filtro": estado,
+            "grupos": grupos,
+            "filtros": filtros,
+            "filtro": filtro,
             "query": q,
             "total_cobrado": total_cobrado,
-            "pendientes_count": pendientes_count,
+            "por_cobrar": por_cobrar,
+            "pendientes_count": SolicitudCobro.objects.filter(receptor=receptor, estado__in=["pendiente", "parcial"]).count(),
             "active_tab": "lista",
         },
     )
@@ -111,9 +163,7 @@ def detalle_cobro_view(request, solicitud_id: int):
         pk=solicitud_id,
         receptor=receptor,
     )
-    if cobro.esta_vencida:
-        cobro.estado = "vencida"
-        cobro.save(update_fields=["estado"])
+    vencer_si_corresponde(cobro)
 
     qr_svg = make_qr_svg(cobro.public_pay_url)
     abierto = cobro.estado in ("pendiente", "parcial")
@@ -132,6 +182,16 @@ def detalle_cobro_view(request, solicitud_id: int):
     whatsapp_general = whatsapp_link(
         f"Te comparto el cobro «{cobro.concepto}» por {monto(cobro.monto_total_clp)}. Paga aquí con {settings.APP_NAME}: {cobro.public_pay_url}/"
     ) if abierto else ""
+    # Recordatorio para el grupo: un solo mensaje con quién falta y el link de cada uno
+    faltan = [lp for lp in links_personas if lp["parte"].estado in ("pendiente", "rechazada")] if abierto else []
+    recordatorio = None
+    if faltan:
+        lineas = "\n".join(f"• {lp['parte'].pagador_alias}: {monto(lp['parte'].monto_clp)} → {lp['link']}" for lp in faltan)
+        recordatorio = {
+            "cuantos": len(faltan),
+            "monto": sum(lp["parte"].monto_clp for lp in faltan),
+            "whatsapp": whatsapp_link(f"Recordatorio de «{cobro.concepto}» 🙌 Faltan por pagar:\n{lineas}\nSe paga en un minuto con {settings.APP_NAME}."),
+        }
     return render(
         request,
         "cobros/detalle.html",
@@ -140,6 +200,8 @@ def detalle_cobro_view(request, solicitud_id: int):
             "pagos_anulables": [p for p in cobro.partes.select_related("payout_link") if p.estado == "pagada"
                                 and p.provider_tx_id and not hasattr(p, "payout_link")],
             "whatsapp_general": whatsapp_general,
+            "recordatorio": recordatorio,
+            "editable": _editable(cobro),
             "receptor": receptor,
             "cobro": cobro,
             "qr_svg": qr_svg,
@@ -158,9 +220,7 @@ def estado_cobro_json(request, solicitud_id: int):
         pk=solicitud_id,
         receptor=receptor,
     )
-    if cobro.esta_vencida:
-        cobro.estado = "vencida"
-        cobro.save(update_fields=["estado"])
+    vencer_si_corresponde(cobro)
 
     return JsonResponse(
         {
@@ -217,6 +277,65 @@ def cancelar_cobro_view(request, solicitud_id: int):
     except DomainError as exc:
         messages.error(request, str(exc))
     return redirect("cobros:detalle", solicitud_id=cobro.id)
+
+
+def _editable(cobro) -> bool:
+    return cobro.modo in ("single", "equal") and cobro.estado in ("pendiente", "propuesta") and not any(
+        p.estado in ("pagada", "iniciada") for p in cobro.partes.all())
+
+
+@login_required
+@require_http_methods(["POST"])
+def push_suscripcion_view(request):
+    """Guarda o borra la suscripción push de este dispositivo (JSON del navegador, con CSRF)."""
+    from cobros import push
+    from cobros.models import PushSuscripcion
+
+    try:
+        data = json.loads(request.body or b"{}")
+        endpoint = str(data.get("endpoint") or "")
+        if not endpoint.startswith("https://") or len(endpoint) > 600:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"detail": "Suscripción inválida."}, status=400)
+    if data.get("borrar"):
+        PushSuscripcion.objects.filter(user=request.user, endpoint=endpoint).delete()
+        return JsonResponse({"ok": True, "activo": False})
+    keys = data.get("keys") or {}
+    if not keys.get("p256dh") or not keys.get("auth"):
+        return JsonResponse({"detail": "Faltan las claves de la suscripción."}, status=400)
+    PushSuscripcion.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={"user": request.user, "p256dh": str(keys["p256dh"])[:200], "auth": str(keys["auth"])[:60]},
+    )
+    push.avisar(request.user.id, titulo="Avisos activados", cuerpo="Te avisaremos aquí cada vez que te paguen.",
+                url="/cobros/", tag="bienvenida", sincrono=True)
+    return JsonResponse({"ok": True, "activo": True})
+
+
+@login_required
+def editar_cobro_view(request, solicitud_id: int):
+    receptor = _get_receptor(request.user)
+    cobro = get_object_or_404(SolicitudCobro.objects.prefetch_related("partes"), pk=solicitud_id, receptor=receptor)
+    vencer_si_corresponde(cobro)
+    if not _editable(cobro):
+        messages.error(request, "Este cobro ya no se puede editar.")
+        return redirect("cobros:detalle", solicitud_id=cobro.id)
+    partes = list(cobro.partes.order_by("id"))
+    if request.method == "POST":
+        try:
+            editar_solicitud(
+                receptor=receptor, solicitud=cobro,
+                concepto=request.POST.get("concepto", ""),
+                monto_total_clp=int(request.POST.get("monto_total_clp") or 0),
+                nombres=request.POST.getlist("nombres") if cobro.modo == "equal" else None,
+                minutos_vencimiento=int(request.POST.get("minutos_vencimiento") or 0) or None,
+            )
+            messages.success(request, "Cobro actualizado. Los links y el QR siguen siendo los mismos.")
+            return redirect("cobros:detalle", solicitud_id=cobro.id)
+        except (ValueError, DomainError) as exc:
+            messages.error(request, str(exc))
+    return render(request, "cobros/editar.html", {"cobro": cobro, "partes": partes, "active_tab": "lista"})
 
 
 @login_required

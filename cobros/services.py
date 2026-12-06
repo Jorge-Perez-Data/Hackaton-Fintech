@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from cobros.models import Contacto, EventoPago, ItemBoleta, Parte, Receptor, SolicitudCobro
 from cobros.providers.base import PaymentProvider, PaymentProviderError
+from cobros.push import avisar_pago
 from cobros.providers.payku import get_payment_provider
 from cobros.supabase_sync import (
     registrar_auditoria,
@@ -15,7 +16,7 @@ from cobros.supabase_sync import (
     sync_parte,
     sync_solicitud_cobro,
 )
-from cobros.utils import generate_codigo, generate_public_token
+from cobros.utils import comprobante_url, generate_codigo, generate_public_token
 
 
 class DomainError(Exception):
@@ -138,6 +139,34 @@ def crear_solicitud_cobro(
     return sol
 
 
+def vencer_si_corresponde(solicitud: SolicitudCobro) -> bool:
+    """Si ya pasó la fecha, el cobro queda vencido: no acepta más pagos. Lo ya pagado no se toca.
+    Los pagos "iniciada" (alguien está en el checkout de Payku) se dejan: si Payku los aprueba, cuentan."""
+    if not solicitud.esta_vencida:
+        return False
+    with transaction.atomic():
+        sol = SolicitudCobro.objects.select_for_update().get(pk=solicitud.pk)
+        if not sol.esta_vencida:
+            return False
+        sol.estado = "vencida"
+        sol.save(update_fields=["estado"])
+        Parte.objects.filter(solicitud=sol, estado__in=["pendiente", "rechazada"]).update(estado="vencida")
+        ItemBoleta.objects.filter(solicitud=sol, estado__in=["disponible", "reservado"]).update(estado="disponible", parte=None)
+    solicitud.estado = "vencida"
+    sb_sol_id = sync_solicitud_cobro(sol)
+    if sb_sol_id:
+        for p in sol.partes.all():
+            sync_parte(p, sb_solicitud_id=sb_sol_id)
+    return True
+
+
+def vencer_cobros_de(receptor: Receptor) -> int:
+    ids = SolicitudCobro.objects.filter(
+        receptor=receptor, estado__in=["pendiente", "parcial"], vence_en__lt=timezone.now()
+    ).values_list("id", flat=True)
+    return sum(vencer_si_corresponde(s) for s in SolicitudCobro.objects.filter(id__in=list(ids)))
+
+
 def iniciar_pago_publico(
     *,
     solicitud: SolicitudCobro,
@@ -150,6 +179,7 @@ def iniciar_pago_publico(
 ) -> Parte:
     provider = provider or get_payment_provider()
 
+    vencer_si_corresponde(solicitud)
     if solicitud.estado in ("cancelada", "vencida", "pagada", "reembolsada"):
         raise DomainError(f"Este cobro ya no acepta pagos (estado: {solicitud.estado}).")
     if solicitud.estado == "propuesta":
@@ -204,7 +234,7 @@ def iniciar_pago_publico(
         parte.provider_order = order_code
         parte.save(update_fields=["provider_order"])
 
-    urlreturn = f"{settings.PUBLIC_BASE_URL}/pago/retorno/?parte_id={parte.id}"
+    urlreturn = comprobante_url(parte.id)  # firmado: no expone el id correlativo de la parte
     urlnotify = f"{settings.PUBLIC_BASE_URL}/webhooks/payku/"
 
     try:
@@ -275,6 +305,7 @@ def verificar_y_aplicar_estado_parte(
             locked.paid_at = timezone.now()
             locked.save(update_fields=["estado", "medio_pago", "paid_at"])
             ItemBoleta.objects.filter(parte=locked).update(estado="pagado")
+            avisar_pago(locked)  # sale cuando se confirma la transacción
         elif reported in ("failed", "rejected"):
             locked.estado = "rechazada"
             locked.save(update_fields=["estado"])
@@ -421,3 +452,55 @@ def anular_pago(*, receptor: Receptor, parte: Parte, provider: PaymentProvider |
         detalle={"codigo": sol.codigo, "parte_id": locked.id, "monto": locked.monto_clp},
     )
     return locked
+
+
+def editar_solicitud(*, receptor: Receptor, solicitud: SolicitudCobro, concepto: str, monto_total_clp: int,
+                     nombres: list[str] | None = None, minutos_vencimiento: int | None = None) -> SolicitudCobro:
+    """Edita un cobro mientras nadie haya pagado ni esté pagando. Los links y QR siguen siendo los mismos."""
+    if solicitud.receptor_id != receptor.id:
+        raise DomainError("Cobro no encontrado.")
+    if solicitud.modo not in ("single", "equal"):
+        raise DomainError("Los cobros de boleta no se editan: cancélalo y créalo de nuevo.")
+    concepto = (concepto or "").strip()[:200]
+    if not concepto:
+        raise DomainError("El asunto no puede quedar vacío.")
+    total = int(monto_total_clp or 0)
+    if total < 500:
+        raise DomainError("El monto debe ser un entero mayor o igual a $500 CLP.")
+    if total > min(settings.MAX_SINGLE_CHARGE_CLP, receptor.limite_monto_clp):
+        raise DomainError("Ese monto supera el tope de tu cuenta.")
+
+    with transaction.atomic():
+        sol = SolicitudCobro.objects.select_for_update().get(pk=solicitud.pk)
+        if sol.estado not in ("pendiente", "propuesta"):
+            raise DomainError(f"Este cobro ya no se puede editar (estado: {sol.estado}).")
+        partes = list(Parte.objects.select_for_update().filter(solicitud=sol).order_by("id"))
+        if any(p.estado in ("pagada", "iniciada") for p in partes):
+            raise DomainError("Alguien ya pagó o está pagando: el cobro ya no se puede editar.")
+        if nombres is not None:
+            nombres = [str(n).strip()[:120] for n in nombres]
+            if len(nombres) != len(partes) or any(not n for n in nombres):
+                raise DomainError("Cada persona necesita un nombre.")
+        if total < len(partes):
+            raise DomainError("El monto es muy chico para dividirlo entre todos.")
+        base, resto = divmod(total, len(partes) or 1)
+        for idx, p in enumerate(partes):
+            p.monto_clp = base + (resto if idx == len(partes) - 1 else 0)
+            if nombres is not None:
+                p.pagador_alias = nombres[idx]
+            p.save(update_fields=["monto_clp", "pagador_alias"])
+        sol.concepto = concepto
+        sol.subtotal_clp, sol.propina_clp, sol.monto_total_clp = total, 0, total
+        campos = ["concepto", "subtotal_clp", "propina_clp", "monto_total_clp"]
+        if minutos_vencimiento:
+            sol.vence_en = timezone.now() + timedelta(minutes=max(5, int(minutos_vencimiento)))
+            campos.append("vence_en")
+        sol.save(update_fields=campos)
+
+    sb_sol_id = sync_solicitud_cobro(sol)
+    if sb_sol_id:
+        for p in partes:
+            sync_parte(p, sb_solicitud_id=sb_sol_id)
+    registrar_auditoria(actor_tipo="usuario", accion="editar_cobro", entidad="solicitud_cobro", entidad_id=sb_sol_id,
+                        detalle={"codigo": sol.codigo, "monto_total": total})
+    return sol

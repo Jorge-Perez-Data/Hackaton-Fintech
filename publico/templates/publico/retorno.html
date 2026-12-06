@@ -1,6 +1,6 @@
 {% extends "pay/base_pay.html" %}
 {% load clp %}
-{% block title %}Resultado del pago — {{ APP_NAME }}{% endblock %}
+{% block title %}{% if parte.estado == "pagada" %}Comprobante de pago{% else %}Resultado del pago{% endif %} — {{ APP_NAME }}{% endblock %}
 
 {% block pay_content %}
 {% if parte %}{% with s=parte.solicitud %}
@@ -19,18 +19,25 @@
   </div>
 
   <div class="m-table">
-    <div class="m-row"><span>Destinatario</span><span>@{{ s.receptor.alias }}</span></div>
+    <div class="m-row"><span>Pagaste a</span><span>{{ s.receptor.user.get_full_name|default:s.receptor.alias }} · @{{ s.receptor.alias }}</span></div>
+    <div class="m-row"><span>Asunto</span><span>{{ s.concepto }}</span></div>
+    {% if parte.pagador_alias %}<div class="m-row"><span>Pagado por</span><span>{{ parte.pagador_alias }}</span></div>{% endif %}
     {% if parte.estado == "pagada" %}
-      <div class="m-row"><span>Medio de pago</span><span>{{ parte.medio_pago|default:"Payku" }}</span></div>
       <div class="m-row"><span>Fecha</span><span>{{ parte.paid_at|default:parte.created_at|date:"d/m/Y H:i" }}</span></div>
+      <div class="m-row"><span>Medio de pago</span><span>{{ parte.medio_pago|default:"Payku" }}</span></div>
+      {% if parte.provider_order %}<div class="m-row"><span>N° de orden Payku</span><span style="font-family:var(--font-mono, monospace);font-size:13px">{{ parte.provider_order }}</span></div>{% endif %}
     {% endif %}
-    <div class="m-row"><span>Código</span><span>{{ s.codigo }}-{{ parte.id }}</span></div>
+    <div class="m-row"><span>Código</span><span>{{ s.codigo }}</span></div>
     <div class="m-row total"><span>Total</span><span>{{ parte.monto_clp|clp }} CLP</span></div>
   </div>
 </section>
 
 {% if parte.estado == "pagada" %}
-  <div class="m-cta-bar"><div><button type="button" class="m-cta ghost" onclick="window.print()">Guardar comprobante</button></div></div>
+  <div class="m-cta-bar no-print"><div style="display:flex;gap:8px">
+    {% if whatsapp_comprobante %}<a href="{{ whatsapp_comprobante }}" target="_blank" rel="noopener" class="m-cta ghost" style="flex:1">Compartir</a>{% endif %}
+    <button type="button" class="m-cta" style="flex:1" onclick="window.print()">Descargar PDF</button>
+  </div></div>
+  <p class="m-note no-print">Guarda este enlace: es tu comprobante y puedes volver a abrirlo cuando quieras.</p>
 {% elif parte.estado == "rechazada" or parte.estado == "vencida" %}
   <div class="m-cta-bar"><div><a href="{% url 'publico:pagar_token' s.token_publico %}" class="m-cta">Reintentar</a></div></div>
 {% else %}

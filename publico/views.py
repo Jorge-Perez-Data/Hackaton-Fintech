@@ -9,8 +9,8 @@ from django.views.decorators.http import require_http_methods
 
 from cobros.models import Parte, Receptor, SolicitudCobro
 from cobros.providers.payku import PaykuAdapter
-from cobros.services import DomainError, crear_solicitud_cobro, iniciar_pago_publico, verificar_y_aplicar_estado_parte
-from cobros.utils import make_qr_svg, verify_public_token
+from cobros.services import DomainError, crear_solicitud_cobro, vencer_si_corresponde, iniciar_pago_publico, verificar_y_aplicar_estado_parte
+from cobros.utils import comprobante_token, leer_comprobante_token, make_qr_svg, verify_public_token, whatsapp_link
 
 
 def pagar_por_token_view(request, token_publico: str):
@@ -21,6 +21,7 @@ def pagar_por_token_view(request, token_publico: str):
         SolicitudCobro.objects.select_related("receptor__user").prefetch_related("partes", "items"),
         token_publico=token_publico,
     )
+    vencer_si_corresponde(cobro)
 
     if request.method == "POST":
         alias = request.POST.get("pagador_alias", "Pagador").strip() or "Pagador"
@@ -70,14 +71,28 @@ def qr_fijo_receptor_view(request, alias: str):
     return render(request, "publico/qr_fijo.html", {"receptor": receptor, "qr_svg": qr_svg, "hide_nav": True})
 
 
-def pago_retorno_view(request):
-    parte_id = request.GET.get("parte_id")
-    parte = None
-    if parte_id and parte_id.isdigit():
-        parte = Parte.objects.select_related("solicitud").filter(pk=int(parte_id)).first()
-        if parte and parte.estado == "iniciada" and parte.provider_tx_id:
+def comprobante_view(request, token: str):
+    """Resultado del pago y comprobante. El enlace va firmado: no se puede llegar a otro pago cambiando un número."""
+    parte_id = leer_comprobante_token(token)
+    parte = Parte.objects.select_related("solicitud__receptor").filter(pk=parte_id).first() if parte_id else None
+    if parte and parte.estado == "iniciada" and parte.provider_tx_id:
+        try:
             parte = verificar_y_aplicar_estado_parte(parte, origen="polling")
-    return render(request, "publico/retorno.html", {"parte": parte, "hide_nav": True})
+        except DomainError:
+            pass
+    ctx = {"parte": parte, "hide_nav": True}
+    if parte and parte.estado == "pagada":
+        url = request.build_absolute_uri()
+        ctx["comprobante_url"] = url
+        ctx["whatsapp_comprobante"] = whatsapp_link(
+            f"Pagué {parte.monto_clp:,} a @{parte.solicitud.receptor.alias} por «{parte.solicitud.concepto}». Comprobante: {url}".replace(",", ".")
+        )
+    return render(request, "publico/retorno.html", ctx)
+
+
+def pago_retorno_view(request):
+    """Ruta antigua (?parte_id=): ya no muestra pagos por número correlativo."""
+    return render(request, "publico/retorno.html", {"parte": None, "hide_nav": True})
 
 
 def payku_simulator_view(request, tx_id: str):
@@ -91,7 +106,7 @@ def payku_simulator_view(request, tx_id: str):
         parte = Parte.objects.filter(provider_tx_id=tx_id).first()
         if parte:
             verificar_y_aplicar_estado_parte(parte, origen="webhook", event_key=f"sim:{tx_id}:{outcome}")
-            return redirect(f"/pago/retorno/?parte_id={parte.id}")
+            return redirect(f"/c/{comprobante_token(parte.id)}/")
         return redirect("/pago/retorno/")
     return render(
         request,

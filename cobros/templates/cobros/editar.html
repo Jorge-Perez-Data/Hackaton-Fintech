@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load clp %}
+{% block title %}Editar cobro — {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="m-head"><h1>Editar cobro</h1><p>Mientras nadie pague, puedes cambiarlo. Los links y el QR siguen siendo los mismos.</p></div>
+
+<form method="post" class="m-card m-form">
+  {% csrf_token %}
+  <div>
+    <label class="m-label" for="monto">Monto total (CLP)</label>
+    <input id="monto" name="monto_total_clp" type="number" inputmode="numeric" min="500" step="1" required value="{{ cobro.monto_total_clp }}" class="m-input big" />
+  </div>
+  <div>
+    <label class="m-label" for="concepto">Asunto</label>
+    <input id="concepto" name="concepto" required maxlength="200" value="{{ cobro.concepto }}" class="m-input" />
+  </div>
+  {% if cobro.modo == "equal" %}
+  <div>
+    <span class="m-label">Personas · se divide en partes iguales</span>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      {% for p in partes %}
+        <div style="display:flex;align-items:center;gap:8px">
+          <input name="nombres" required maxlength="120" value="{{ p.pagador_alias }}" class="m-input" style="flex:1" aria-label="Nombre de la persona {{ forloop.counter }}" />
+          <span class="m-parte-monto" data-idx="{{ forloop.counter0 }}" style="min-width:84px;text-align:right;color:var(--pay-muted);font-size:14px">{{ p.monto_clp|clp }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="m-note" style="text-align:left;padding:8px 2px 0">Para agregar o quitar personas, cancela este cobro y crea uno nuevo.</p>
+  </div>
+  {% endif %}
+  <div>
+    <label class="m-label" for="venc">Extender el plazo (minutos desde ahora)</label>
+    <input id="venc" name="minutos_vencimiento" type="number" inputmode="numeric" min="5" placeholder="Vence {{ cobro.vence_en|date:'d/m H:i' }}" class="m-input" />
+  </div>
+  <button type="submit" class="m-cta inline">Guardar cambios</button>
+</form>
+<a href="{% url 'cobros:detalle' cobro.id %}" class="m-btn link">Volver sin guardar</a>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const monto = document.getElementById("monto");
+    const celdas = document.querySelectorAll(".m-parte-monto");
+    if (!celdas.length) return;
+    const fmt = (n) => "$" + n.toLocaleString("es-CL");
+    monto.addEventListener("input", () => {
+      const total = parseInt(monto.value || "0", 10), n = celdas.length;
+      const base = Math.floor(total / n), resto = total - base * n;
+      celdas.forEach((c, i) => { c.textContent = fmt(base + (i === n - 1 ? resto : 0)); });
+    });
+  })();
+</script>
+{% endblock %}

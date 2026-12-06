@@ -14,6 +14,16 @@
   </div>
 </section>
 
+{% if VAPID_PUBLIC_KEY %}
+<section class="m-card m-remind" id="pushCard">
+  <div style="min-width:0">
+    <div class="t">Avisos de pago</div>
+    <div class="s" id="pushEstado">Te avisamos en este celular cada vez que te paguen.</div>
+  </div>
+  <button type="button" id="pushBtn" class="m-btn m-remind-btn">Activar</button>
+</section>
+{% endif %}
+
 <form method="post" class="m-card m-form">
   {% csrf_token %}
   <div class="m-label-sm" style="font-weight:600;color:#111827">Dónde recibes tu plata</div>
@@ -53,4 +63,61 @@
 </form>
 
 <form method="post" action="{% url 'cuentas:logout' %}">{% csrf_token %}<button type="submit" class="m-btn link" style="width:100%">Cerrar sesión</button></form>
+{% endblock %}
+
+{% block extra_js %}
+{% if VAPID_PUBLIC_KEY %}
+<script>
+  (function () {
+    const btn = document.getElementById("pushBtn"), estado = document.getElementById("pushEstado");
+    const clave = "{{ VAPID_PUBLIC_KEY }}";
+    const csrf = document.querySelector("input[name=csrfmiddlewaretoken]").value;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const instalada = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      estado.textContent = ios && !instalada
+        ? "En iPhone, primero instala la app: Compartir → «Agregar a inicio»."
+        : "Este navegador no permite avisos.";
+      btn.hidden = true; return;
+    }
+    const b64 = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4);
+      return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+    const enviar = (sub, borrar) => fetch("{% url 'cobros:push_suscripcion' %}", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+      body: JSON.stringify(Object.assign(sub.toJSON(), borrar ? { borrar: true } : {})),
+    }).then((r) => { if (!r.ok) throw new Error(); });
+
+    let reg, sub;
+    const pintar = () => {
+      if (Notification.permission === "denied") {
+        estado.textContent = "Bloqueaste los avisos. Actívalos en los ajustes del navegador para este sitio.";
+        btn.hidden = true;
+      } else if (sub) {
+        estado.textContent = "Activados en este celular.";
+        btn.textContent = "Desactivar";
+      } else {
+        btn.textContent = "Activar";
+      }
+    };
+    navigator.serviceWorker.ready.then(async (r) => { reg = r; sub = await r.pushManager.getSubscription(); pintar(); });
+
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        if (sub) {
+          await enviar(sub, true); await sub.unsubscribe(); sub = null;
+          estado.textContent = "Avisos desactivados en este celular.";
+        } else {
+          if ((await Notification.requestPermission()) !== "granted") { pintar(); return; }
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(clave) });
+          await enviar(sub, false);
+        }
+      } catch (_) {
+        estado.textContent = "No pudimos activar los avisos. Intenta de nuevo.";
+      } finally { btn.disabled = false; pintar(); }
+    };
+  })();
+</script>
+{% endif %}
 {% endblock %}
